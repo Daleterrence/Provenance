@@ -123,7 +123,23 @@ public partial class SocialViewModel : ObservableObject, ISocialSession
     public bool HasUnread => UnreadCount > 0;
     public int NotificationCount => LoggedIn ? NotificationBadge.Count(UnreadCount, PendingAnswers) : 0;
     public bool HasPendingAnswers => PendingAnswers > 0;
-    public bool CanPlay => PlayBlockedReason is null;
+    public bool CanPlay => AccountBlock is null && (_playSwitch.PlayOn || _playSwitch.PatchOn);
+
+    internal string? AccountBlock { get; private set; }
+    internal bool UpdateOnly => AccountBlock is null && _playSwitch is { PlayOn: false, PatchOn: true };
+    private PlaySwitchState _playSwitch = PlaySwitchState.Open;
+
+    internal void ApplyPlaySwitch(PlaySwitchState state)
+    {
+        _playSwitch = state;
+        ShowPlayBlock();
+    }
+
+    private void ShowPlayBlock()
+    {
+        PlayBlockedReason = AccountBlock ?? (_playSwitch.PlayOn ? null : PlaySwitch.Text(_playSwitch));
+        OnPropertyChanged(nameof(CanPlay));
+    }
     public string Summary => OnlineCount switch { 0 => "No friends online", 1 => "1 friend online", var n => $"{n} friends online" };
     public bool NoFriends => LoggedIn && !Friends.Any(IsListed);
     public bool NoFriendsInList => NoFriends && !FriendsUnavailable;
@@ -670,7 +686,9 @@ public partial class SocialViewModel : ObservableObject, ISocialSession
         MyComment = "";
         AccountName = "PlayOnline";
         Avatar = null;
-        AccountNotice = PlayBlockedReason = null;
+        AccountNotice = AccountBlock = null;
+        _playSwitch = PlaySwitchState.Open;
+        ShowPlayBlock();
         _goingOnline = false;
         OnlineFailed = false;
         RefreshPop();
@@ -742,7 +760,8 @@ public partial class SocialViewModel : ObservableObject, ISocialSession
         MyProfilePictureId = snap.MyProfilePictureId;
         var region = _settings.RegionOrDefault;
         var notice = PolAccountNotices.For(snap.Notice, region, snap.NoticeDays);
-        PlayBlockedReason = PolAccountNotices.PlayBlockedReason(snap);
+        AccountBlock = PolAccountNotices.PlayBlockedReason(snap);
+        ShowPlayBlock();
         AccountNotice = snap.BadPassword ? PolAccountNotices.BadPassword
                       : notice is { Blocks: false } ? $"{notice.Text} ({notice.Code})" : null;
         MyComment = snap.MyComment;

@@ -36,16 +36,29 @@ internal sealed class GameStart(IDialogs dialogs, IWindowManager windows, ISetti
     internal async Task PlayAsync()
     {
         if (main.Multi.Running) return;
-        if (main.Social.PlayBlockedReason is { } why)
+        if (main.Social.AccountBlock is { } why)
         {
             dialogs.Error("Can't start FINAL FANTASY XI", why);
             return;
         }
         if (!windows.ConfirmDropProfileEditor("Play", leaveSaving: true)) return;
+        var playSwitch = await launch.PlaySwitchAsync(CancellationToken.None, fresh: true);
+        main.Social.ApplyPlaySwitch(playSwitch);
+        if (playSwitch is { PlayOn: false, PatchOn: false })
+        {
+            dialogs.Error("Can't start FINAL FANTASY XI", PlaySwitch.Text(playSwitch));
+            return;
+        }
         links.SetPhase(SessionPhase.UpdatingGame);
         if (!await UpdateGameAsync())
         {
             links.SetPhase(SessionPhase.LoggedIn);
+            return;
+        }
+        if (!playSwitch.PlayOn)
+        {
+            links.SetPhase(SessionPhase.LoggedIn);
+            dialogs.Error("Can't start FINAL FANTASY XI", PlaySwitch.Text(playSwitch));
             return;
         }
         links.SetPhase(SessionPhase.StartingGame);
@@ -55,7 +68,7 @@ internal sealed class GameStart(IDialogs dialogs, IWindowManager windows, ISetti
             if (linked == PreLaunchResult.ShowHandles) links.ShowHandles();
             return;
         }
-        if (main.Social.PlayBlockedReason is { } held)
+        if (main.Social.AccountBlock is { } held)
         {
             links.SetPhase(SessionPhase.LoggedIn);
             dialogs.Error("Can't start FINAL FANTASY XI", held);

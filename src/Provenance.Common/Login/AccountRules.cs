@@ -107,7 +107,8 @@ public static class AccountRules
     {
         if (snap is null)
             return new(AccountFailureKind.Account, "Provenance couldn't read this account's details after it logged in, so the game wasn't started.");
-        return PolAccountNotices.PlayBlockedReason(snap) is { } blocked ? new(AccountFailureKind.Account, blocked) : null;
+        if (PolAccountNotices.PlayBlockedReason(snap) is not { } blocked) return null;
+        return new(snap.FfxiService == "none" ? AccountFailureKind.CantPlay : AccountFailureKind.Account, blocked);
     }
 
     public static AccountFailureKind PlayFailureKind(string text) =>

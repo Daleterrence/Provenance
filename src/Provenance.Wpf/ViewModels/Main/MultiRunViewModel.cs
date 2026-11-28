@@ -367,6 +367,8 @@ public partial class MultiRunViewModel : ObservableObject, IMultiRunHost
         if ((read ?? snap) is { } own) _accounts.LearnIdentity(profile.Id, own);
         if (AccountRules.PlayGateFailure(snap) is { } gate) return await LetGo(gate.Kind, gate.Text);
         if (token.IsCancellationRequested) return await Stopped();
+        var playSwitch = await _launch.PlaySwitchAsync(token);
+        if (playSwitch is { PlayOn: false, PatchOn: false }) return await LetGo(AccountFailureKind.CantPlay, PlaySwitch.Text(playSwitch));
 
         if (_launch.GameFolders() is not null)
         {
@@ -395,6 +397,7 @@ public partial class MultiRunViewModel : ObservableObject, IMultiRunHost
             }
             SetRunStatus($"{account.Name} is logged in. Starting the game {step}...");
         }
+        if (!playSwitch.PlayOn) return await LetGo(AccountFailureKind.CantPlay, PlaySwitch.Text(playSwitch));
         if (token.IsCancellationRequested) return await Stopped();
 
         await _launch.FinishWindowerUpdateAsync(_ => SetRunStatus($"{WindowerLauncher.FinishingUpdateText} {step}"), token);

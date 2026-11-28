@@ -44,7 +44,7 @@ public static class MultiAccountRunner
                 continue;
             }
             failures.Add((account, failure));
-            if (failure.Kind == AccountFailureKind.Install || !options.ContinueOnError) break;
+            if (failure.Kind is AccountFailureKind.Install or AccountFailureKind.CantPlay || !options.ContinueOnError) break;
         }
         // a run with nothing to start mustn't close the app, that's the only window to log anything else in from
         bool close = options.CloseWhenFinished && failures.Count == 0 && !stopped && started > 0;

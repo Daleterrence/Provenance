@@ -56,6 +56,7 @@ public sealed class GameLaunch(PolSession pol, ISettingsService settings)
     internal Action<string?>? WriteOptionsSeam { get; init; }
     internal Func<LaunchLogin, CancellationToken, Task<int>>? LogInSeam { get; init; }
     internal Func<Action<string>?, CancellationToken, Task<string?>>? FinishWindowerUpdateSeam { get; init; }
+    internal Func<CancellationToken, Task<PlaySwitchState>>? PlaySwitchSeam { get; init; }
 
     public ClaimResult Claim(Account p, Func<string?> askOtp, Action? claimed = null)
     {
@@ -100,6 +101,10 @@ public sealed class GameLaunch(PolSession pol, ISettingsService settings)
         : PolPaths.TryGetInstallFolder(settings.RegionOrDefault, GameProduct.Game) is { } ffxi
           && PolPaths.TryGetInstallFolder(settings.RegionOrDefault, GameProduct.Viewer) is { } viewer
             ? (ffxi, viewer, settings.RegionOrDefault) : null;
+
+    public Task<PlaySwitchState> PlaySwitchAsync(CancellationToken ct, bool fresh = false) =>
+        PlaySwitchSeam is { } seam ? seam(ct)
+        : GameFolders() is { } game ? PlaySwitch.AskAsync(game.Region, ct, fresh) : Task.FromResult(PlaySwitchState.Open);
 
     public async Task<GameUpdateResult> UpdateGameAsync(IProgress<PatchProgress>? progress, CancellationToken ct, GameCheck? known = null)
     {

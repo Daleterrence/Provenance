@@ -34,7 +34,7 @@ public partial class MainViewModel : ObservableObject
     private readonly AvatarService _avatars;
     private readonly FeedService _feeds;
     private readonly GameLaunch _launch;
-    private readonly DispatcherTimer _socialPoll, _elapsedTimer, _listPoll;
+    private readonly DispatcherTimer _socialPoll, _elapsedTimer, _listPoll, _playSwitchPoll;
 
     internal bool SocialPolling { get => _socialPoll.IsEnabled; set => _socialPoll.IsEnabled = value; }
     internal bool ListPolling => _listPoll.IsEnabled;
@@ -85,6 +85,8 @@ public partial class MainViewModel : ObservableObject
         _socialPoll.Tick += (_, _) => _pol.Poll();
         _listPoll = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
         _listPoll.Tick += (_, _) => LobbyList.Take(settings);
+        _playSwitchPoll = new DispatcherTimer { Interval = TimeSpan.FromSeconds(60) };
+        _playSwitchPoll.Tick += async (_, _) => await CheckPlaySwitchAsync();
         GameStart = new GameStart(dialogs, windows, settings, pol, _launch, this,
             new GameStartLinks(SetPhase, BeginCancellable, EndCancellable, ResetProgress, OnProgress, () => OpenSettingsAt(SettingsTab.Handles),
                                () => RequestHide?.Invoke(), () => RequestShow?.Invoke(), why => RequestExit?.Invoke(why)));
@@ -168,7 +170,11 @@ public partial class MainViewModel : ObservableObject
         {
             if (e.PropertyName is nameof(SocialViewModel.UnseenCount) or nameof(SocialViewModel.GroupChatUnread) && !WantsAttention)
                 AttentionCleared?.Invoke();
-            if (e.PropertyName == nameof(SocialViewModel.CanPlay)) OnPropertyChanged(nameof(PlayEnabled));
+            if (e.PropertyName == nameof(SocialViewModel.CanPlay))
+            {
+                OnPropertyChanged(nameof(PlayEnabled));
+                OnPropertyChanged(nameof(PlayText));
+            }
             if (e.PropertyName == nameof(SocialViewModel.HandleSwitching)) _windows.SetBusy(Social.HandleSwitching ? HandleSwitchingText : null);
         };
         Handles.PropertyChanged += (_, e) =>
@@ -195,6 +201,12 @@ public partial class MainViewModel : ObservableObject
 
     private LastRaised _loggedInShown, _launchingShown, _inGameShown;
 
+    internal async Task CheckPlaySwitchAsync()
+    {
+        try { Social.ApplyPlaySwitch(await _launch.PlaySwitchAsync(CancellationToken.None)); }
+        catch (Exception ex) { Log.Warning(ex, "Couldn't check whether Play is switched on"); }
+    }
+
     internal void SetPhase(SessionPhase next)
     {
         if (!SessionState.IsAllowed(Session.Phase, next))
@@ -206,6 +218,8 @@ public partial class MainViewModel : ObservableObject
         Session.Set(next);
         PlayPlatform.Changed();
         _listPoll.IsEnabled = next is SessionPhase.InGame or SessionPhase.MultiRun;
+        _playSwitchPoll.IsEnabled = next == SessionPhase.LoggedIn;
+        if (next == SessionPhase.LoggedIn && from != SessionPhase.LoggedIn) _ = CheckPlaySwitchAsync();
         switch (next)
         {
             case SessionPhase.LoggedIn:
@@ -524,7 +538,7 @@ public partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(FriendsWaiting));
     }
 
-    public string PlayText => GameOpen ? "GAME OPEN" : "PLAY";
+    public string PlayText => GameOpen ? "GAME OPEN" : Social.UpdateOnly ? "UPDATE" : "PLAY";
     public string PlayName => GameOpen ? "Game open" : "Play";
     public bool PlayEnabled => Social.CanPlay && !GameOpen && !UpdatingNow;
 

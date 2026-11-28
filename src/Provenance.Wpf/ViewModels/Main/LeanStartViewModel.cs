@@ -142,6 +142,8 @@ internal sealed class LeanStartViewModel(IDialogs dialogs, IWindowManager window
         if (ct.IsCancellationRequested) return new(LoginCodes.Cancelled, null, false);
         var snap = _held ?? (pol.Pid is { } pid ? SocialSnapshotFiles.TryRead(pid) : null);
         _next = Fallback(snap);
+        if (_next is null && await launch.PlaySwitchAsync(ct, fresh: true) is { PlayOn: false } off)
+            _next = Told(() => dialogs.Error(CantStart, PlaySwitch.Text(off)));
         if (_next is null)
         {
             if (await StartGameAsync(profileId) is { } end) return end;

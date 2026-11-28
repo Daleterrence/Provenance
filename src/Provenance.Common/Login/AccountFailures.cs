@@ -1,6 +1,6 @@
 namespace Provenance.Common.Login;
 
-public enum AccountFailureKind { Account, Credential, AccountBlocked, Install }
+public enum AccountFailureKind { Account, Credential, AccountBlocked, Install, CantPlay }
 
 public sealed record AccountFailure(AccountFailureKind Kind, string Text);
 
