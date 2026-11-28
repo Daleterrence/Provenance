@@ -1,10 +1,12 @@
 enum { LB_NAME = 16, LB_ENTRIES = 16, LB_STRIDE = 0xb0, LB_PICK_MS = 10000, LB_LIST_MS = 5000, LB_SETTLE_MS = 500, LB_REPICK_MS = 500,
-       LB_PICK_TRIES = 4, LB_ERROR_MS = 5000, LB_WORLD_MS = 120000, LB_RETRIES = 3, LB_CHARS = LB_ENTRIES * (2 * LB_NAME + 4) };
+       LB_PICK_TRIES = 4, LB_WORLD_MS = 120000, LB_CHARS = LB_ENTRIES * (2 * LB_NAME + 4) };
+enum { LB_ERROR_MS = 5000, LB_RETRIES = 3, LB_BUSY_MS = 30000, LB_BUSY_RETRIES = 7 };
 enum { LB_NONE, LB_LICENCE, LB_LOBBY, LB_LIST, LB_CONFIRM, LB_OK };
 enum { LB_PICKING, LB_AWAIT_CONFIRM, LB_AWAIT_WORLD, LB_FINISHED };
+enum { LB_FLAKY, LB_BUSY, LB_RETRY_KINDS };
 
 static struct {
-    int licence, picking, slot, stage, answered, tried, picks, retries;
+    int licence, picking, slot, stage, answered, tried, picks, retries[LB_RETRY_KINDS];
     int licence_off, picking_off, chars_off, chars_n, chars_told;
     char name[LB_NAME], world[LB_NAME], chars[LB_CHARS];
     ULONGLONG started_at, next_look, picked_at, list_at, confirmed_at, error_at, chars_at;
@@ -277,36 +279,34 @@ static void lb_finish(const char *why)
     base_log("lobby: %s, the character pick is over for this game\r\n", why);
 }
 
-static int lb_says_3101(const BYTE *box)
+/* 3101 comes and goes, 3201 and 3307 clear once the server's let go of the character. Any other error is the player's */
+static int lb_retry_kind(int code)
 {
-    static const char code[] = "FFXI-3101";
-    const char *text = *(const char *const *)(box + 0x24c);
-    int len = *(const int *)(box + 0x250), i;
-    if (!text || len < (int)sizeof code - 1 || len > 0x400) return 0;
-    for (i = 0; i + (int)sizeof code - 1 <= len; i++)
-        if (!memcmp(text + i, code, sizeof code - 1)) return 1;
-    return 0;
+    return code == 3101 ? LB_FLAKY : code == 3201 || code == 3307 ? LB_BUSY : -1;
 }
 
-/* 3101 comes and goes and the next go usually gets in, so its box is OK'd after a few seconds. Any other error is the player's */
 static int lb_error(ULONGLONG now)
 {
+    static const int wait_ms[LB_RETRY_KINDS] = { LB_ERROR_MS, LB_BUSY_MS }, most[LB_RETRY_KINDS] = { LB_RETRIES, LB_BUSY_RETRIES };
     BYTE *m = lb_menu(AT_FX_OK_MENU);
+    int code, kind;
     if (!m) return 0;
     if (!g_lb.error_at) g_lb.error_at = now;
-    if (g_lb.retries >= LB_RETRIES || !lb_says_3101(m)) {
-        /* its text may not be there on the first look */
-        if (g_lb.retries < LB_RETRIES && now - g_lb.error_at < LB_SETTLE_MS) return 0;
+    code = fx_error_code(m);
+    kind = lb_retry_kind(code);
+    /* its text may not be there on the first look */
+    if (kind < 0 && now - g_lb.error_at < LB_SETTLE_MS) return 0;
+    if (kind < 0 || g_lb.retries[kind] >= most[kind]) {
         lb_finish("the game gave an error");
         return 1;
     }
-    if (now - g_lb.error_at < LB_ERROR_MS) return 0;
+    if (now - g_lb.error_at < (ULONGLONG)wait_ms[kind]) return 0;
     *(int *)(m + 0x25c) = 1;
-    g_lb.retries++;
+    g_lb.retries[kind]++;
     g_lb.stage = LB_PICKING;
     g_lb.picks = 0;
     g_lb.error_at = 0;
-    base_log("lobby: FFXI-3101 at the login, trying the character again (%d of %d)\r\n", g_lb.retries, LB_RETRIES);
+    base_log("lobby: FFXI-%d at the login, trying the character again (%d of %d)\r\n", code, g_lb.retries[kind], most[kind]);
     return 1;
 }
 

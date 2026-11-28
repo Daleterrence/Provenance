@@ -1018,6 +1018,22 @@ static int fx_menu_name(char *out)
     out[16] = 0;
     return 1;
 }
+
+/* the nnnn of the FFXI-nnnn in an OK box's text, 0 when it has none */
+static int fx_error_code(const BYTE *box)
+{
+    enum { TAG = 5, DIGITS = 4 };
+    const char *text = *(const char *const *)(box + 0x24c), *p;
+    int len = *(const int *)(box + 0x250), code, i;
+    if (!text || len > 0x400) return 0;
+    for (p = text; p + TAG + DIGITS <= text + len; p++) {
+        if (memcmp(p, "FFXI-", TAG)) continue;
+        for (code = 0, i = 0; i < DIGITS && p[TAG + i] >= '0' && p[TAG + i] <= '9'; i++) code = code * 10 + p[TAG + i] - '0';
+        if (i == DIGITS) return code;
+    }
+    return 0;
+}
+
 static int fx_lobby_menu(void)
 {
     /* not the confirm box, a yes/no like it could be up in the world */
