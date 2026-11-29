@@ -16,6 +16,7 @@ public static partial class PlaySwitch
     private static readonly TimeSpan Keep = TimeSpan.FromSeconds(60);
     private static readonly HttpClient Http = new(new SocketsHttpHandler { AllowAutoRedirect = false });
     private static readonly Dictionary<Uri, (DateTime At, PlaySwitchState State)> Kept = new();
+    private static readonly Dictionary<Uri, string> Said = new();
 
     internal static Func<Uri, CancellationToken, Task<string>> Fetch { get; set; } = FromSe;
     internal static Func<DateTime> Now { get; set; } = () => DateTime.UtcNow;
@@ -50,18 +51,34 @@ public static partial class PlaySwitch
         try { state = Read(await Fetch(address, limit.Token).ConfigureAwait(false)); }
         catch (Exception e) when (!ct.IsCancellationRequested && e is HttpRequestException or OperationCanceledException or IOException)
         {
-            Log.Information("Couldn't ask PlayOnline whether Play is switched on ({Why:l}), so Play goes ahead", e.Message);
+            if (Changed(address, "no answer"))
+                Log.Information("Couldn't ask PlayOnline whether Play is switched on ({Why:l}), so Play goes ahead", e.Message);
             return PlaySwitchState.Open;
         }
         lock (Kept) Kept[address] = (Now(), state);
+        if (!Changed(address, $"{state.PlayOn} {state.PatchOn}")) return state;
         if (state.PlayOn) Log.Debug("PlayOnline has Play switched on for FINAL FANTASY XI");
         else Log.Information("PlayOnline has Play switched off for FINAL FANTASY XI, patching {Patch:l}", state.PatchOn ? "on" : "off");
         return state;
     }
 
+    private static bool Changed(Uri address, string answer)
+    {
+        lock (Kept)
+        {
+            if (Said.GetValueOrDefault(address) == answer) return false;
+            Said[address] = answer;
+            return true;
+        }
+    }
+
     internal static void Forget()
     {
-        lock (Kept) Kept.Clear();
+        lock (Kept)
+        {
+            Kept.Clear();
+            Said.Clear();
+        }
     }
 
     // the viewer's own headers for this file. It sends no login with it
