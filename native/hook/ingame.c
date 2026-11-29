@@ -17,6 +17,8 @@ typedef void (__cdecl *ig_poll_fn)(int);
 static void fx_polled(void);
 static int lb_ready(BYTE *b);
 static void lb_tick(BYTE *b);
+static void dr_tick(void);
+static int dr_wanted(void);
 static int lb_wanted(void);
 static void fx_session_up(void);
 static void fx_game_tick(BYTE *b);
@@ -154,6 +156,7 @@ static void ig_tick(void)
     }
     fx_game_tick(g_ig.b);
     lb_tick(g_ig.b);
+    dr_tick();
     if (g_ig.off || g_ig.lobby_only || pc_game_tag(g_ig.b) < 0) return;
     if (!(g_ig.said & 2)) {
         g_ig.said |= 2;
@@ -185,7 +188,7 @@ static void __cdecl ig_poll(int unused)
     iw_poll(g_ig.b);
     /* with the friends list off, the callback only stays till the chat's calls are put back, the lobby's done and my
        jobs have ended */
-    if (g_ig.off && !fx_patched() && !lb_wanted() && !iw_holding()) ig_disarm();
+    if (g_ig.off && !fx_patched() && !lb_wanted() && !dr_wanted() && !iw_holding()) ig_disarm();
 }
 
 /* 0 when the file didn't go in, the worker tries again soon */

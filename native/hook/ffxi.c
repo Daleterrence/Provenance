@@ -1019,16 +1019,15 @@ static int fx_menu_name(char *out)
     return 1;
 }
 
-/* the nnnn of the FFXI-nnnn in an OK box's text, 0 when it has none */
-static int fx_error_code(const BYTE *box)
+static int fx_error_code(const BYTE *box, const char *tag)
 {
-    enum { TAG = 5, DIGITS = 4 };
+    enum { DIGITS = 4 };
     const char *text = *(const char *const *)(box + 0x24c), *p;
-    int len = *(const int *)(box + 0x250), code, i;
+    int len = *(const int *)(box + 0x250), at = lstrlenA(tag), code, i;
     if (!text || len > 0x400) return 0;
-    for (p = text; p + TAG + DIGITS <= text + len; p++) {
-        if (memcmp(p, "FFXI-", TAG)) continue;
-        for (code = 0, i = 0; i < DIGITS && p[TAG + i] >= '0' && p[TAG + i] <= '9'; i++) code = code * 10 + p[TAG + i] - '0';
+    for (p = text; p + at + DIGITS <= text + len; p++) {
+        if (memcmp(p, tag, (size_t)at)) continue;
+        for (code = 0, i = 0; i < DIGITS && p[at + i] >= '0' && p[at + i] <= '9'; i++) code = code * 10 + p[at + i] - '0';
         if (i == DIGITS) return code;
     }
     return 0;

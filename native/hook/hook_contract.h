@@ -24,6 +24,7 @@
 #define ENV_CHARACTER "POL_CHARACTER"
 #define ENV_CHARACTER_WORLD "POL_CHARACTER_WORLD"
 #define ENV_CHARACTER_SLOT "POL_CHARACTER_SLOT"
+#define ENV_RESTART "POL_RESTART"
 #define ENV_LAUNCH_ID "PROVENANCE_LAUNCH_ID"
 
 #define AUTH_REFUSED_EXIT 3
@@ -39,6 +40,7 @@
 #define NO_ENV_EXIT 16
 #define NOT_HOOKED_EXIT 17
 #define ADDRESSES_EXIT 18
+#define DROPPED_EXIT 21
 
 /* a request file is pol_hook.<pid>.<name>, written by the app, and the hook renames it to .taking while it reads it */
 #define REQ_SEND "send"
@@ -82,6 +84,10 @@
 #define IPC_GO "go"
 #define IPC_LOBBY "lobby"
 #define IPC_SLOTS "slots"
+#define IPC_DROPPED "dropped"
+#define IPC_RESTART "restart"
+#define IPC_RESTART_DONE "ProvenanceRestartDone.%u"
+#define IPC_RESTART_TURN "ProvenanceRestartTurn"
 #define IPC_STOP "stop"
 #define IPC_TAKING ".taking"
 #define IPC_NAME "pol_hook.%u.%s"

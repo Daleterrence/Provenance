@@ -41,6 +41,7 @@
 #include "ffxi.c"
 #include "ingame_writes.c"
 #include "lobby.c"
+#include "drop.c"
 #include "hold.c"
 
 /* add-ons and game plugins are already unloaded in FFXI's exit. Ashita hooks ExitProcess to unload its POL plugins

@@ -27,7 +27,7 @@ static int lb_name_ok(const char *s)
 /* written as Play's pressed, so a character picked after the login still counts. An empty value switches one off */
 static void lb_play_file(void)
 {
-    static const char *allowed[] = { ENV_ACCEPT_LICENCE, ENV_CHARACTER, ENV_CHARACTER_WORLD, ENV_CHARACTER_SLOT };
+    static const char *allowed[] = { ENV_ACCEPT_LICENCE, ENV_CHARACTER, ENV_CHARACTER_WORLD, ENV_CHARACTER_SLOT, ENV_RESTART };
     char path[MAX_PATH + 64], buf[512], *p, *line, *eq;
     DWORD got = 0;
     HANDLE f;
@@ -43,7 +43,7 @@ static void lb_play_file(void)
         line = requests_line(&p);
         if (!(eq = strchr(line, '='))) continue;
         *eq = 0;
-        for (k = 0; k < 4; k++)
+        for (k = 0; k < (int)(sizeof allowed / sizeof allowed[0]); k++)
             if (!lstrcmpA(line, allowed[k])) SetEnvironmentVariableA(line, eq[1] ? eq + 1 : NULL);
     }
 }
@@ -292,7 +292,7 @@ static int lb_error(ULONGLONG now)
     int code, kind;
     if (!m) return 0;
     if (!g_lb.error_at) g_lb.error_at = now;
-    code = fx_error_code(m);
+    code = fx_error_code(m, "FFXI-");
     kind = lb_retry_kind(code);
     /* its text may not be there on the first look */
     if (kind < 0 && now - g_lb.error_at < LB_SETTLE_MS) return 0;

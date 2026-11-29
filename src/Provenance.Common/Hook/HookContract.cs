@@ -15,6 +15,7 @@ public enum HookExit
     NotStartedByProvenance = 16,
     NotHooked = 17,
     AddressesNotFound = 18,
+    Dropped = 21,
 }
 
 // the same names as native/hook/hook_contract.h, a change goes in both
@@ -44,6 +45,7 @@ public static class HookContract
         public const string Character = "POL_CHARACTER";
         public const string CharacterWorld = "POL_CHARACTER_WORLD";
         public const string CharacterSlot = "POL_CHARACTER_SLOT";
+        public const string Restart = "POL_RESTART";
         public const string LaunchId = "PROVENANCE_LAUNCH_ID";
         public const string Launch = "PROVENANCE_LAUNCH";
 
@@ -52,7 +54,7 @@ public static class HookContract
         public const string ProvenancePrefix = "PROVENANCE_";
 
         public static readonly string[] GoFile =
-            [CredPol, CredSea, CredOneshot, CredOtp, CredHandle, CredPlay, CredChat, Status, Home, Handle, Lean, AcceptLicence, Character, CharacterWorld, CharacterSlot];
+            [CredPol, CredSea, CredOneshot, CredOtp, CredHandle, CredPlay, CredChat, Status, Home, Handle, Lean, AcceptLicence, Character, CharacterWorld, CharacterSlot, Restart];
     }
 
     // a request file is pol_hook.<pid>.<name>, the hook renames it to .taking while it reads it
@@ -109,8 +111,13 @@ public static class HookContract
         public const string Go = "go";
         public const string Lobby = "lobby";
         public const string Slots = "slots";
+        public const string Dropped = "dropped";
         public const string Stop = "stop";
         public const string Prestart = "prestart";
+        public const string Restart = "restart";
+        public const string NoRestart = "provenance.{0}.norestart";
+        public const string RestartDone = "ProvenanceRestartDone.{0}";
+        public const string RestartTurn = "ProvenanceRestartTurn";
         public const string Taking = ".taking";
         public const string Name = "pol_hook.{0}.{1}";
         public const string PidFile = "provenance.{0}.pid";
