@@ -151,6 +151,34 @@ static int pol_exe_skip_dx_check(BYTE *exe)
     return 1;
 }
 
+static int pol_exe_skip_mouse_hook(BYTE *exe, DWORD opbase, const void *make_hook)
+{
+    static const BYTE skip[] = { 0xb0, 0x01, 0x90, 0x90, 0x90, 0x90 };
+    addr_module m;
+    BYTE *p;
+    DWORD old, slot;
+    if (!pc_addr_found(AT_MOUSE_HOOK)) {
+        base_log("pol_hook: mouse hook not found - left alone\r\n");
+        return 0;
+    }
+    p = pc_addr_of(exe, AT_MOUSE_HOOK);
+    slot = *(DWORD *)(p + 2) - opbase;
+    if (!make_hook || !addr_module_open(&m, exe, opbase) || slot >= m.size || m.size - slot < 4 ||
+        *(const void **)(exe + slot) != make_hook) {
+        base_log("pol_hook: mouse hook isn't polhook's - left alone\r\n");
+        return 0;
+    }
+    if (!VirtualProtect(p, sizeof skip, PAGE_EXECUTE_READWRITE, &old)) {
+        base_log("pol_hook: mouse hook protect failed - left alone\r\n");
+        return 0;
+    }
+    CopyMemory(p, skip, sizeof skip);
+    FlushInstructionCache(GetCurrentProcess(), p, sizeof skip);
+    VirtualProtect(p, sizeof skip, old, &old);
+    base_log("pol_hook: mouse hook skipped\r\n");
+    return 1;
+}
+
 static void crash_where(unsigned addr, char *out)
 {
     MEMORY_BASIC_INFORMATION mbi;

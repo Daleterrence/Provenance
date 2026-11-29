@@ -81,6 +81,9 @@ static struct hook_addr g_addr[ADDRESS_COUNT] = {
         .usual = 0x25970, .sig_at = 0x25970, .operand = ADDR_MATCH,
         .sig = "55 8b ec 51 6a 00 8d 45 fc c7 45 fc 00 00 00 00 6a 00 50 e8 ?? ?? ?? ?? "
             "83 c4 0c 81 7d fc 00 01 08 00 0f 93 c0 8b e5 5d c3" },
+    [AT_MOUSE_HOOK] = { .name = "mouse hook", .module = IN_EXE, .code = IS_CODE, .required = SKIPPABLE,
+        .usual = 0x2b7c3, .sig_at = 0x2b7b2, .operand = ADDR_MATCH,
+        .sig = "a1 ?? ?? ?? ?? ff 77 08 50 8b 08 ff 51 58 ff 77 08 ff 15 ?? ?? ?? ?? 8b 1d ?? ?? ?? ??" },
 
     [AT_SERVICES] = { .name = "service table", .module = IN_POLCORE, .code = IS_DATA, .required = REQUIRED,
         .usual = 0xc4180, .sig_at = 0x51385, .operand = 8,

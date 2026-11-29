@@ -15,6 +15,7 @@ enum hook_address {
     AT_SPLASH_CLOSE,
     AT_REGION_INDEX,        /* int, 0 JP, 1 US, 2 EU, set from env.dat before a polcore loads */
     AT_DX_CHECK,
+    AT_MOUSE_HOOK,
     AT_SERVICES,            /* function pointers indexed by byte offset */
     AT_SHA1_INIT,
     AT_SHA1_UPDATE,

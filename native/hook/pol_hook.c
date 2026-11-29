@@ -112,7 +112,7 @@ NORETURN static void pol_hook_not_hooked(void)
 
 static void pol_hook_install(void)
 {
-    HMODULE exe = GetModuleHandleW(NULL);
+    HMODULE exe = GetModuleHandleW(NULL), polhook = GetModuleHandleW(L"polhook.dll");
     BYTE *p;
     DWORD old, rel;
     addr_require(IN_EXE, "pol.exe", (BYTE *)exe, (DWORD)(ULONG_PTR)exe);
@@ -127,6 +127,8 @@ static void pol_hook_install(void)
     }
     pol_exe_hook_slot(exe, AT_CREATE_DIALOG_SLOT, (void *)pol_exe_my_CreateDialogParamW, "CreateDialogParamW");
     pol_exe_skip_dx_check((BYTE *)exe);
+    pol_exe_skip_mouse_hook((BYTE *)exe, (DWORD)(ULONG_PTR)exe,
+                            polhook ? (const void *)GetProcAddress(polhook, "?MakeHook@@YA_NPAUHWND__@@@Z") : NULL);
     p = pc_addr_of((BYTE *)exe, AT_MENU_SESSION);
     if (!pol_hook_detour_game_end(pc_addr_of((BYTE *)exe, AT_GAME_RETURN))
         || !VirtualProtect(p, 5, PAGE_EXECUTE_READWRITE, &old))
