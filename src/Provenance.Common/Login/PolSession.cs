@@ -136,6 +136,7 @@ public sealed partial class PolSession : IDisposable
         if (Volatile.Read(ref _played))
             throw Shown.Mark(new InvalidOperationException("Provenance is still finishing your last game. Close Provenance and open it again, then log in."));
         LastRefusalReason = null;
+        NameCharacter(request.Options?.CharacterOverride, request.Options?.WorldOverride);
         var options = ForLaunch(request.Options, request.ProfileId);
         NoteLaunch(options);
         var launch = request with { Options = options };
@@ -148,9 +149,16 @@ public sealed partial class PolSession : IDisposable
         finally { if (rc != 0) Records.ReleaseClaim(); }
     }
 
+    private (string? Name, string? World) _named;
+
+    // kept from the login, since Play works its lobby choices out afresh
+    internal void NameCharacter(string? name, string? world) => _named = (name, world);
+
     internal SessionOptions ForLaunch(SessionOptions? options, string? profileId = null) =>
         AutoLogin.Apply((options ?? new SessionOptions(false, null)) with
         {
+            CharacterOverride = _named.Name,
+            WorldOverride = _named.World,
             WindowerLists = WindowerLauncher.Snapshot(_settings.Current.WindowerAddonLists),
             WindowerShared = _settings.Current.WindowerSharedExtras?.Copy(),
         }, _settings.Current.Profiles.FirstOrDefault(a => a.Id == profileId), _settings.Current);

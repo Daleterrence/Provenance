@@ -2,7 +2,7 @@ using Provenance.Common.Game.ThirdParty;
 
 namespace Provenance.Common.Login;
 
-public sealed record PlayRequest(string Handle, ThirdPartyHook? Platform, string? Profile);
+public sealed record PlayRequest(string Handle, ThirdPartyHook? Platform, string? Profile, string? Character = null);
 
 public static class CommandLine
 {
@@ -12,20 +12,22 @@ public static class CommandLine
 
     public static string NeedsName(string flag) => $"{flag} needs a name after it.";
 
+    public const string BadCharacter = "--character needs a character's name: letters only, up to 15.";
+
     public static string UnknownSwitch(string name) =>
         $"Provenance doesn't know the switch {name}. To log in from the command line, use --play \"<handle name>\" with --windower or --ashita.";
 
     public static PlayRequest? Parse(IReadOnlyList<string> args, out string? problem, IReadOnlyCollection<string>? appSwitches = null)
     {
         problem = null;
-        string? handle = null, profile = null;
+        string? handle = null, profile = null, character = null;
         bool ours = false, windower = false, ashita = false;
         for (int i = 0; i < args.Count; i++)
         {
             var (name, inline) = Split(args[i]);
             switch (name)
             {
-                case "--play" or "--profile":
+                case "--play" or "--profile" or "--character":
                     ours = true;
                     var value = (inline ?? (i + 1 < args.Count && !IsSwitch(args[i + 1]) ? args[++i] : null))?.Trim();
                     if (string.IsNullOrEmpty(value))
@@ -34,7 +36,8 @@ public static class CommandLine
                         return null;
                     }
                     if (name == "--play") handle = value;
-                    else profile = value;
+                    else if (name == "--profile") profile = value;
+                    else character = value;
                     break;
                 case "--windower":
                     ours = windower = true;
@@ -52,9 +55,9 @@ public static class CommandLine
             }
         }
         if (!ours) return null;
-        problem = handle is null ? NeedsPlay : windower && ashita ? BothPlatforms : null;
+        problem = handle is null ? NeedsPlay : windower && ashita ? BothPlatforms : character is not null && !AutoLogin.IsName(character) ? BadCharacter : null;
         if (problem is not null) return null;
-        return new PlayRequest(handle!, windower ? ThirdPartyHook.Windower : ashita ? ThirdPartyHook.Ashita : null, profile);
+        return new PlayRequest(handle!, windower ? ThirdPartyHook.Windower : ashita ? ThirdPartyHook.Ashita : null, profile, character);
     }
 
     private static bool IsSwitch(string arg) => arg.StartsWith("--", StringComparison.Ordinal);

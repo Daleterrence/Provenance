@@ -21,12 +21,13 @@ public static class AutoLogin
 
     public static SessionOptions Apply(SessionOptions options, Account? account, LauncherSettings settings)
     {
-        bool picks = IsName(account?.AutoLoginCharacter);
+        var (name, world) = IsName(options.CharacterOverride) ? (options.CharacterOverride, options.WorldOverride) : (account?.AutoLoginCharacter, account?.AutoLoginWorld);
+        bool picks = IsName(name);
         return options with
         {
             AcceptLicence = settings.AcceptLicenceAgreement,
-            Character = picks ? account!.AutoLoginCharacter : null,
-            CharacterWorld = picks && IsWorld(account!.AutoLoginWorld) ? account.AutoLoginWorld : null,
+            Character = picks ? name : null,
+            CharacterWorld = picks && IsWorld(world) ? world : null,
             CharacterSlot = !picks && IsSlot(account?.AutoLoginSlot) ? account!.AutoLoginSlot : null,
         };
     }

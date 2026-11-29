@@ -426,7 +426,8 @@ public partial class MainViewModel : ObservableObject
     {
         var mine = commandLine is { } c && c.Account.Id == p.Id ? c : null;
         return (await _launch.LogInAsync(new LaunchLogin(p, pol, squareEnix, otp, Accounts.EnsureHomeSlot(p), stillLean is not null, mine?.Profile,
-                                                         progress, PromptHandleName, stillLean, Platform: mine?.Platform), token)).Code;
+                                                         progress, PromptHandleName, stillLean, Platform: mine?.Platform,
+                                                         Character: mine?.Character, World: mine?.World), token)).Code;
     }
 
     private readonly AccountCheck _accountCheck;
