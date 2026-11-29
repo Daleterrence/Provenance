@@ -4,7 +4,7 @@ using Provenance.Common;
 
 namespace Provenance.Wpf.Services;
 
-// explorer reads a comma in a bare path as another switch
+// explorer reads a comma or an equals sign in a bare path as another switch
 internal static class Explorer
 {
     private static string Exe => AppPaths.ExplorerExe;
@@ -22,9 +22,7 @@ internal static class Explorer
     {
         if (!link.IsAbsoluteUri || (link.Scheme != Uri.UriSchemeHttps && link.Scheme != Uri.UriSchemeHttp))
             throw new ArgumentException("Not a web link.", nameof(link));
-        var psi = new ProcessStartInfo(Exe) { UseShellExecute = false };
-        psi.ArgumentList.Add(link.AbsoluteUri.Replace(",", "%2C", StringComparison.Ordinal));
-        using var p = StartForTest(psi);
+        Start($"\"{link.AbsoluteUri.Replace(",", "%2C", StringComparison.Ordinal)}\"");
     }
 
     private static void Start(string args)
