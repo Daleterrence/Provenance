@@ -9,6 +9,7 @@
         xmlns:behaviours="clr-namespace:Provenance.Wpf.Controls.Behaviours"
         xmlns:local="clr-namespace:Provenance.Wpf.Views.Main"
         xmlns:vm="clr-namespace:Provenance.Wpf.ViewModels.Main"
+        xmlns:feeds="clr-namespace:Provenance.Common.Feeds;assembly=Provenance.Common"
         mc:Ignorable="d" d:DataContext="{d:DesignInstance Type=vm:MainViewModel}"
         Title="PROVENANCE" Icon="/Assets/provenance.ico" Width="1000" Height="640" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen"
         TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType"
@@ -38,6 +39,15 @@
         <controls:TitleBar KeyboardNavigation.TabIndex="0" Title="{Binding TitleBarText, FallbackValue=PROVENANCE}" Icon="{StaticResource TitleIcon}" UpperCase="False"
                            CloseToolTip="{Binding CloseTooltip}" CloseName="{Binding CloseName}">
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Style="{StaticResource AccountLink}" Margin="0,0,4,0"
+                        shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                        Command="{Binding OpenLinkCommand}" CommandParameter="{x:Static feeds:PlayOnlineSite.SquareEnixAccountPage}"
+                        ToolTip="Open the Square Enix Account management site in your browser" AutomationProperties.Name="Square Enix Account">
+                    <StackPanel Orientation="Horizontal" Margin="11,0,0,0">
+                        <controls:SvgIcon IconFile="se-account.svg" Foreground="{StaticResource AccountLink.Edge}" Width="25" Height="19" Margin="0,0,8,0" />
+                        <TextBlock Text="Square Enix Account" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
                 <controls:PopupToggle x:Name="WorldsChip" Style="{x:Null}" VerticalAlignment="Center"
                                       Margin="0,0,6,0" Cursor="Hand" Padding="0" KeyboardNavigation.AcceptsReturn="True"
                                       shell:WindowChrome.IsHitTestVisibleInChrome="True"

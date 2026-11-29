@@ -7,6 +7,8 @@ public static class PlayOnlineSite
     private static string RegionToken(PolRegion r) =>
         r switch { PolRegion.Europe => "ff11eu", PolRegion.Japan => "ff11", _ => "ff11us" };
 
+    public const string SquareEnixAccountPage = "https://secure.square-enix.com/account/app/svc/login?cont=account";
+
     public static string ServicePage(PolRegion region) => $"https://www.playonline.com/{RegionToken(region)}/service/";
 
     public static bool IsPlayOnlineUrl(Uri u) =>

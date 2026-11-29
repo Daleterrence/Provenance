@@ -370,4 +370,76 @@
             </Setter.Value>
         </Setter>
     </Style>
+
+    <LinearGradientBrush x:Key="AccountLink.Fill" StartPoint="0,0" EndPoint="1,0">
+        <GradientStop Color="#5E0000" Offset="0" />
+        <GradientStop Color="#260000" Offset="1" />
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="AccountLink.Edge" Color="#CC0000" />
+    <SolidColorBrush x:Key="TitleLink.Lift" Color="White" Opacity="0.14" />
+    <SolidColorBrush x:Key="TitleLink.Sink" Color="Black" Opacity="0.38" />
+
+    <ControlTemplate x:Key="TitleLink.Template" TargetType="ButtonBase">
+        <Grid ClipToBounds="True">
+            <VisualStateManager.VisualStateGroups>
+                <VisualStateGroup x:Name="CommonStates">
+                    <VisualStateGroup.Transitions>
+                        <VisualTransition GeneratedDuration="0:0:0.12">
+                            <VisualTransition.GeneratedEasingFunction>
+                                <QuadraticEase EasingMode="EaseOut" />
+                            </VisualTransition.GeneratedEasingFunction>
+                        </VisualTransition>
+                        <VisualTransition To="Pressed" GeneratedDuration="0:0:0.04" />
+                    </VisualStateGroup.Transitions>
+                    <VisualState x:Name="Normal" />
+                    <VisualState x:Name="MouseOver">
+                        <Storyboard>
+                            <DoubleAnimation Storyboard.TargetName="Lift" Storyboard.TargetProperty="Opacity" To="1" Duration="0" />
+                            <DoubleAnimation Storyboard.TargetName="Edge" Storyboard.TargetProperty="Width" To="9" Duration="0" />
+                        </Storyboard>
+                    </VisualState>
+                    <VisualState x:Name="Pressed">
+                        <Storyboard>
+                            <DoubleAnimation Storyboard.TargetName="Sink" Storyboard.TargetProperty="Opacity" To="1" Duration="0" />
+                            <DoubleAnimation Storyboard.TargetName="Drop" Storyboard.TargetProperty="Y" To="1" Duration="0" />
+                        </Storyboard>
+                    </VisualState>
+                    <VisualState x:Name="Disabled" />
+                </VisualStateGroup>
+            </VisualStateManager.VisualStateGroups>
+            <Border Background="{TemplateBinding Background}" />
+            <Border x:Name="Lift" Opacity="0" Background="{DynamicResource TitleLink.Lift}" />
+            <Border x:Name="Sink" Opacity="0" Background="{StaticResource TitleLink.Sink}" />
+            <ContentPresenter Margin="5,0,0,0" RecognizesAccessKey="True">
+                <ContentPresenter.RenderTransform>
+                    <TranslateTransform x:Name="Drop" />
+                </ContentPresenter.RenderTransform>
+            </ContentPresenter>
+            <Rectangle x:Name="Edge" Width="5" HorizontalAlignment="Left" Fill="{TemplateBinding BorderBrush}" />
+        </Grid>
+    </ControlTemplate>
+
+    <Style x:Key="TitleLink" TargetType="ButtonBase">
+        <Setter Property="Width" Value="204" />
+        <Setter Property="Height" Value="40" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Foreground" Value="White" />
+        <Setter Property="FontFamily" Value="Arial" />
+        <Setter Property="FontSize" Value="13.5" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="Template" Value="{StaticResource TitleLink.Template}" />
+    </Style>
+
+    <Style x:Key="AccountLink" TargetType="ButtonBase" BasedOn="{StaticResource TitleLink}">
+        <Style.Resources>
+            <LinearGradientBrush x:Key="TitleLink.Lift" StartPoint="0,0" EndPoint="1,0">
+                <GradientStop Color="#8A0000" Offset="0" />
+                <GradientStop Color="#4A0000" Offset="1" />
+            </LinearGradientBrush>
+        </Style.Resources>
+        <Setter Property="Background" Value="{StaticResource AccountLink.Fill}" />
+        <Setter Property="BorderBrush" Value="{StaticResource AccountLink.Edge}" />
+    </Style>
 </ResourceDictionary>
