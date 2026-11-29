@@ -82,6 +82,27 @@ public static class WindowerGameRegistry
         finally { hklm?.Dispose(); }
     }
 
+    // null when it's off already, otherwise what puts it back as it was
+    public static Action? MovieOff(PolRegion region, RegistryKey? root = null)
+    {
+        const string movie = "0022";
+        RegistryKey? Open()
+        {
+            using var hklm = root is null ? RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry32) : null;
+            return (root ?? hklm!).OpenSubKey(PolPaths.VendorKey(region) + @"\FinalFantasyXI", writable: true);
+        }
+        using var key = Open();
+        if (key is null || key.GetValue(movie) is 0) return null;
+        var was = key.GetValue(movie);
+        key.SetValue(movie, 0, RegistryValueKind.DWord);
+        return () =>
+        {
+            using var back = Open();
+            if (was is null) back?.DeleteValue(movie, throwOnMissingValue: false);
+            else back?.SetValue(movie, was);
+        };
+    }
+
     private static void Write(RegistryKey key, WindowerProfile profile, int width, int height)
     {
         foreach (var v in Values(profile, width, height, key.GetValue("padmode000")))

@@ -127,7 +127,9 @@ public static class PolAccountNotices
         what.StartsWith("load:", StringComparison.Ordinal) && int.TryParse(what[(what.IndexOf('=') + 1)..], out var code) ? code : null;
 
     public static string? ServerProblem(string what) =>
-        LoadCode(what) is -5370 or -5371 or (>= -5438 and <= -5435) ? "The server may be experiencing problems." : null;
+        LoadCode(what) is -5370 or -5371 or (>= -5438 and <= -5435) ? ServerTroubleText : null;
+
+    public const string ServerTroubleText = "The server may be experiencing problems.";
 
     public static string SessionLost(int reason, PolRegion region = PolRegion.UnitedStates) => reason switch
     {

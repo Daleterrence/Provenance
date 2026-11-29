@@ -14,6 +14,7 @@ internal sealed class WindowerStart
     private readonly WindowerSetup _setup;
     private WindowerGameValues? _play;
     private WindowerBackgroundUpdate? _update;
+    private Action? _movieBack;
 
     public WindowerStart(ISettingsService settings, Watcher watcher, WindowerSetup? setup = null)
     {
@@ -63,13 +64,28 @@ internal sealed class WindowerStart
         }
     }
 
-    internal void PutValuesBack()
+    internal void PutValuesBack(bool skipMovie = false)
     {
         if (Volatile.Read(ref _play) is not { } values) return;
-        try { Log.Information("Windower's game settings for {Profile} written again before Play ({Keys})", values.Profile.Name.Length > 0 ? values.Profile.Name : "Default (no name)", values.Apply().Count); }
+        try
+        {
+            Log.Information("Windower's game settings for {Profile} written again before Play ({Keys})", values.Profile.Name.Length > 0 ? values.Profile.Name : "Default (no name)", values.Apply().Count);
+            if (!skipMovie || WindowerGameRegistry.MovieOff(values.Region, values.Root) is not { } back) return;
+            _movieBack = back;
+            Log.Information("The opening movie is switched off for this start, nobody's there to skip it");
+        }
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
         {
             Log.Warning(ex, "Could not write Windower's game settings again before Play");
+        }
+    }
+
+    internal void PutMovieBack()
+    {
+        try { Interlocked.Exchange(ref _movieBack, null)?.Invoke(); }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+        {
+            Log.Warning(ex, "Could not switch the opening movie back on");
         }
     }
 }

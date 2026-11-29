@@ -108,7 +108,7 @@ public partial class MainViewModel : ObservableObject
         Repair = new RepairButtonViewModel(dialogs, windows, settings, pol, Session, () => News.WindowShown, RefreshInstallState);
         Lean = new LeanStartViewModel(dialogs, windows, settings, pol, _ui, Accounts, _launch, this,
             new LeanStartLinks(() => GameInstalled, SetPhase, OnProgress, ResetProgress, EndCancellable, GameStart.BackUpGameSettingsAsync, id => StartSocial(id),
-                               OnSnapshot, GameStart.PlayWithAsync, () => RequestShow?.Invoke(), why => RequestExit?.Invoke(why)));
+                               OnSnapshot, GameStart.PlayWithAsync, () => RequestShow?.Invoke(), why => RequestExit?.Invoke(why), RestartDone));
         _pol.SnapshotUpdated += OnSnapshot;
         _pol.PidChanged += () => _ui.Post(() =>
         {
@@ -644,6 +644,69 @@ public partial class MainViewModel : ObservableObject
     internal static string? CommandLineNotReady(bool gameInstalled, bool setupPending) =>
         !gameInstalled ? CommandLineNotInstalled : SetupCardWaits(setupPending, gameInstalled, hasProfile: true) ? CommandLineSetupFirst : null;
 
+    internal RestartTarget? Restarting { get; set; }
+
+    internal Func<TimeSpan, CancellationToken, Task> RestartWait { get; set; } = Task.Delay;
+
+    internal Func<Task<bool>> RestartOnline { get; set; } = PlayOnlineResolvesAsync;
+
+    private static async Task<bool> PlayOnlineResolvesAsync()
+    {
+        try { return (await System.Net.Dns.GetHostAddressesAsync(PlaySwitch.Host)).Length > 0; }
+        catch (Exception e) when (e is System.Net.Sockets.SocketException or ArgumentException) { return false; }
+    }
+
+    internal const string RestartWaitTitle = "Logging back in";
+
+    internal static string RestartWaitText(DateTime when) => $"Trying again at {when:HH:mm}.";
+
+    private int _restartFailures;
+
+    private void RestartDone()
+    {
+        if (Restarting is { } restart) RestartStart.Done(restart.PolPid);
+    }
+
+    private async Task<bool> RestartGoAsync(RestartTarget restart)
+    {
+        _pol.QuickDrops = restart.QuickDrops;
+        _pol.SkipMovie = true;
+        while (true)
+        {
+            var wait = Restart.Delay(_restartFailures > 0 ? _restartFailures : restart.QuickDrops);
+            if (wait > TimeSpan.Zero)
+            {
+                RestartDone();
+                Log.Information("Logging account {Account} back in after a wait of {Minutes} minute(s)", restart.Target.Account.Id, wait.TotalMinutes);
+                var token = BeginCancellable(RestartWaitTitle, RestartWaitText(DateTime.Now + wait));
+                try { await RestartWait(wait, token); }
+                catch (OperationCanceledException) { return false; }
+                finally { EndCancellable(); }
+                if (RestartStart.StillWanted(_settings.Current, restart.Target.Account.Id, SessionRecords.GameRunningFor) is { } why)
+                {
+                    Log.Information("Nothing to log back in for pol.exe {Pid} any more: {Why:l}", restart.PolPid, why);
+                    return false;
+                }
+            }
+            if (await RestartOnline()) return true;
+            _restartFailures++;
+            Log.Information("PlayOnline can't be reached, so the login waits");
+        }
+    }
+
+    private static void StopRestarts(string profileId)
+    {
+        try
+        {
+            Restart.Stop(profileId);
+            Log.Information("Account {Account} won't be logged back in again until it's been logged in by hand", profileId);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            Log.Warning(e, "Could not stop the restarts for account {Account}", profileId);
+        }
+    }
+
     internal void StartFromCommandLine()
     {
         _launch.DropAhead();
@@ -838,6 +901,17 @@ public partial class MainViewModel : ObservableObject
         if (ShowSetupCard) { _launch.DropAhead(); return; }
         if (Accounts.SelectedProfile is not { } profile) { _launch.DropAhead(); return; }
         bool lean = Lean.Open(force: commandLine is not null);
+        if (Restarting is { } dropped)
+        {
+            if (!await RestartGoAsync(dropped))
+            {
+                Lean.Finish(showFull: false);
+                _launch.DropAhead();
+                RaiseExit(CommandLineDidntGetIn);
+                return;
+            }
+            if (profile.UseOtp || !Accounts.HasSavedCredentials || !_settings.Current.AcceptedMemberAgreement) RestartDone();
+        }
         (PolAccount Pol, SquareEnixAccount SquareEnix, string Otp)? details = null;
         try { details = LogInDetails(profile, commandLine); }
         finally
@@ -860,7 +934,7 @@ public partial class MainViewModel : ObservableObject
         SetPhase(SessionPhase.LoggingIn);
         var token = BeginCancellable(AccountRules.IsPlaceholderName(Accounts.ProfileTitle)
             ? "Logging in to PlayOnline" : "Logging in to " + Accounts.ProfileTitle, "Starting PlayOnline...");
-        bool startAfter = false, loggedIn = false, gameRan = false;
+        bool startAfter = false, loggedIn = false, gameRan = false, again = false;
         string? lastFailure = null;
         var progress = new Progress<LaunchProgress>(p =>
         {
@@ -871,6 +945,7 @@ public partial class MainViewModel : ObservableObject
         {
             int code = await ConnectProfileAsync(profile, pol, squareEnix, otp, progress, token, Lean.BeforePol(profile.Id, token), commandLine);
             NoteLogin(pol.PolId, code);
+            if (code == 0 && Restarting is null && HookFiles.Dir is not null) Restart.Clear(profile.Id);
             await _ui.Flush();   // queued progress reports have to land first (yes, really)
             if (code == 0 && Lean.Running) (code, lastFailure, gameRan) = await Lean.AfterLogInAsync(profile.Id, token);
             if (gameRan) return;
@@ -880,11 +955,22 @@ public partial class MainViewModel : ObservableObject
                 loggedIn = true;
                 startAfter = !lean && Accounts.StartGameImmediately;
             }
+            else if (Restarting is not null && !token.IsCancellationRequested
+                     && Restart.Judge(code, _pol.LastRefusalReason, lastFailure) == RestartEnd.TryAgain)
+            {
+                CanCancel = false;
+                await ReleaseHeldSessionAsync();
+                _restartFailures++;
+                again = true;
+                Log.Information("The login didn't get in ({Code}), so it's tried again after a wait", code);
+            }
             else
             {
                 CanCancel = false;
                 Lean.Finish(showFull: commandLine is null);
                 await ReleaseHeldSessionAsync();
+                if (Restarting is not null && Restart.Judge(code, _pol.LastRefusalReason, lastFailure) == RestartEnd.GiveAndStop) StopRestarts(profile.Id);
+                RestartDone();
                 bool isAutoLoginAccount = commandLine is null || AccountsViewModel.ProfileAtStart(_settings.Current)?.Id == profile.Id;
                 var failure = AccountRules.LoginFailure(code, lastFailure, Accounts.AutoLogin && isAutoLoginAccount);
                 if (failure.AutoOff) Accounts.AutoLogin = false;
@@ -901,6 +987,7 @@ public partial class MainViewModel : ObservableObject
             Log.Error(ex, "The login failed");
             await ReleaseHeldSessionAsync();
             Lean.Finish(showFull: commandLine is null);
+            RestartDone();
             _dialogs.Error("Couldn't log in",
                 ErrorText.Of(ex, "Provenance ran into a problem while logging in. Try again, and if it keeps happening, press Open logs to see what went wrong."),
                 offerLogs: true);
@@ -909,8 +996,20 @@ public partial class MainViewModel : ObservableObject
         {
             EndCancellable();
             if (!gameRan) SetPhase(loggedIn ? SessionPhase.LoggedIn : SessionPhase.LoggedOut);
-            Lean.Finish(showFull: commandLine is null || loggedIn);
+            if (!again) Lean.Finish(showFull: commandLine is null || loggedIn);
             _launch.DropAhead();
+            if (!again)
+            {
+                RestartDone();
+                Restarting = null;
+                _restartFailures = 0;
+            }
+        }
+        if (again)
+        {
+            CommandLine = commandLine;
+            await ConnectSocialAsync();
+            return;
         }
         if (commandLine is not null && !loggedIn)
         {
@@ -927,7 +1026,11 @@ public partial class MainViewModel : ObservableObject
         if (!EnsureMemberAgreement() || Accounts.LoadForLogIn(profile) is not var (pol, squareEnix)) return null;
         var mine = commandLine?.Account.Id == profile.Id ? commandLine : null;
         var claim = _launch.Claim(profile, () => Accounts.AskOtp(profile, squareEnix), () => _launch.StartAhead(profile, mine?.Platform, mine?.Profile));
-        if (claim.InUse is { } inUse) _dialogs.Error("Account in use", inUse);
+        if (claim.InUse is { } inUse)
+        {
+            if (Restarting is null) _dialogs.Error("Account in use", inUse);
+            else Log.Information("Nothing to log back in any more: {Why:l}", inUse);
+        }
         return claim.Otp is { } otp && claim.InUse is null ? (pol, squareEnix, otp) : null;
     }
 

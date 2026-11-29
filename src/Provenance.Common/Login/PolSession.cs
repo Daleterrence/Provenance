@@ -159,6 +159,7 @@ public sealed partial class PolSession : IDisposable
         {
             CharacterOverride = _named.Name,
             WorldOverride = _named.World,
+            SkipMovie = SkipMovie,
             WindowerLists = WindowerLauncher.Snapshot(_settings.Current.WindowerAddonLists),
             WindowerShared = _settings.Current.WindowerSharedExtras?.Copy(),
         }, _settings.Current.Profiles.FirstOrDefault(a => a.Id == profileId), _settings.Current);
@@ -232,7 +233,8 @@ public sealed partial class PolSession : IDisposable
         catch (Exception ex)
         {
             Log.Error(ex, "PlayOnline Viewer update failed");
-            return Fail(ErrorText.Of(ex, "The PlayOnline Viewer couldn't be updated. Try logging in again in a moment."));
+            return Fail(ErrorText.Of(ex, "The PlayOnline Viewer couldn't be updated. Try logging in again in a moment."),
+                        IsOffline(ex) ? LoginCodes.Offline : LoginCodes.LauncherFailed);
         }
         if (launch.Failed is { } startFailed) return Fail(startFailed);
         launch.Release(withLine: launch.Active);
@@ -350,7 +352,8 @@ public sealed partial class PolSession : IDisposable
         if (platform == ThirdPartyHook.Ashita)
         {
             return AshitaLauncher.StartViaAshita(_settings, _watcher, psi, polExe, launchId, options.ThirdPartyHookProfile,
-                                                 progress, ct, hookStarted: HookTracker.Track, leaveOut: options.AshitaLeaveOut);
+                                                 progress, ct, hookStarted: HookTracker.Track, leaveOut: options.AshitaLeaveOut,
+                                                 skipMovie: options.SkipMovie);
         }
         if (platform == ThirdPartyHook.Windower)
             return Windower.Start(psi, polExe, launchId, options, progress, ct, answers);
@@ -571,7 +574,7 @@ public sealed partial class PolSession : IDisposable
         if (Credentials.LaunchId is null) return;
         if (Pid is { } pid)
             try { LogOf(pid).ReadNewLines(); } catch (Exception ex) { Log.Warning(ex, "Could not read the hook log before Play"); }
-        Windower.PutValuesBack();
+        Windower.PutValuesBack(SkipMovie);
         if (Pid is { } game) WriteLobbyFile(game);
         Credentials.SavePlay();
         if (Pid is { } playing) NudgeHold(playing);
@@ -588,7 +591,8 @@ public sealed partial class PolSession : IDisposable
     {
         try
         {
-            HookFiles.Transient(HookFiles.PathFor(pid, HookContract.Files.Lobby), HookEnvironment.LobbyFile(ForLaunch(null, Records.Profile)));
+            HookFiles.Transient(HookFiles.PathFor(pid, HookContract.Files.Lobby),
+                                HookEnvironment.LobbyFile(ForLaunch(null, Records.Profile) with { Restart = RestartsOnDrop() }));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
@@ -643,6 +647,7 @@ public sealed partial class PolSession : IDisposable
         }
         Prestarter.Close();
         CloseAhead();
+        PutMovieBack();
         Credentials.StopSweeps();
         try
         {
@@ -655,6 +660,7 @@ public sealed partial class PolSession : IDisposable
     public void GameExited()
     {
         _snapshots.Stop();
+        PutMovieBack();
         ScreenSaver.PutBack();
         lock (_gate)
         {
@@ -709,6 +715,7 @@ public sealed partial class PolSession : IDisposable
                 switch (HookLog.Parse(line))
                 {
                     case PlayStarted:
+                        WatchForDrop(pid);
                         return null;
                     case PlayUnreadable:
                         Log.Error("The hook could not read the Play entry (pol.exe {Pid}): the game did not start; ending the session", pid);
@@ -740,6 +747,47 @@ public sealed partial class PolSession : IDisposable
             Thread.Sleep(150);
         }
     });
+
+    public int QuickDrops { get; set; }
+
+    public bool SkipMovie { get; set; }
+
+    public void PutMovieBack() => Windower.PutMovieBack();
+
+    internal Action<int> StartDropWatch { get; set; } = Watcher.WatchForDrop;
+
+    internal static bool IsOffline(Exception? e)
+    {
+        for (; e is not null; e = e.InnerException)
+            if (e is IOException or HttpRequestException or System.Net.Sockets.SocketException) return true;
+        return false;
+    }
+
+    private bool RestartsOnDrop() =>
+        SessionPlatform != ThirdPartyHook.None && _settings.Current.Profiles.FirstOrDefault(a => a.Id == Records.Profile) is { RestartOnDrop: true } account
+        && Restart.IsId(account.Id);
+
+    internal void WatchForDrop(int pid)
+    {
+        if (_settings.Current.Profiles.FirstOrDefault(a => a.Id == Records.Profile) is not { RestartOnDrop: true } account) return;
+        if (!RestartsOnDrop())
+        {
+            Log.Information("Logging back in after a lost connection needs Windower or Ashita, so pol.exe {Pid} isn't watched for account {Account}", pid, account.Id);
+            return;
+        }
+        try
+        {
+            HookFiles.Delete(pid, HookContract.Files.Dropped);
+            Restart.Write(new RestartRecord(account.Id, SessionPlatform, SessionHookProfile, pid, ProcessStamp.Of(pid)?.StartUtcTicks ?? 0, QuickDrops));
+            StartDropWatch(pid);
+            Log.Information("pol.exe {Pid} is watched for a lost connection, to log account {Account} back in", pid, account.Id);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            HookFiles.Delete(pid, HookContract.Files.Restart);
+            Log.Warning(e, "Could not set up logging back in for pol.exe {Pid}", pid);
+        }
+    }
 
     private void EndUnstartedPlay()
     {

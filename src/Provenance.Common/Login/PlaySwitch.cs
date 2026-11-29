@@ -21,8 +21,10 @@ public static partial class PlaySwitch
     internal static Func<DateTime> Now { get; set; } = () => DateTime.UtcNow;
     internal static TimeSpan Limit { get; set; } = TimeSpan.FromSeconds(10);
 
+    public const string Host = "wh000.pol.com";
+
     public static Uri Address(PolRegion region) =>
-        new($"http://wh000.pol.com:51304/pcd/sftp/{(region == PolRegion.Japan ? "ja-JP" : "en-US")}/ff11/sfst02.pml");
+        new($"http://{Host}:51304/pcd/sftp/{(region == PolRegion.Japan ? "ja-JP" : "en-US")}/ff11/sfst02.pml");
 
     public static string Text(PlaySwitchState state) => state.Status ?? CantPlay;
 

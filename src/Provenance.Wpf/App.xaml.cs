@@ -63,7 +63,7 @@ public partial class App : Application
         }
 
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
-        if (await SelfUpdate.RunAsync(args, noAutoLogin: shiftAtStart))
+        if (args.Restart is null && await SelfUpdate.RunAsync(args, noAutoLogin: shiftAtStart))
         {
             Shutdown(0);
             return;
@@ -81,8 +81,25 @@ public partial class App : Application
             return;
         }
 
-        CommandLineTarget? commandLine = null;
-        if (args.FromCommandLine)
+        RestartTarget? restart = null;
+        if (args.Restart is { } dropped)
+        {
+            restart = RestartStart.Resolve(settings.Current, dropped, SessionRecords.GameRunningFor, DateTime.UtcNow, out var why);
+            if (restart is not null && MainViewModel.CommandLineNotReady(MainViewModel.GameInstalledIn(settings.DetectedRegion), settings.Current.SetupPending) is not null)
+                why = "the game isn't ready to start";
+            if (why is not null)
+            {
+                Log.Information("Nothing to log back in for pol.exe {Pid}: {Why:l}", dropped, why);
+                RestartStart.Done(dropped);
+                AppClosing.Because("there was nothing to log back in");
+                Shutdown(0);
+                return;
+            }
+            Log.Information("Logging account {Account} back in after {Error:l} ended pol.exe {Pid}", restart!.Target.Account.Id, restart.Error, dropped);
+        }
+
+        CommandLineTarget? commandLine = restart?.Target;
+        if (restart is null && args.FromCommandLine)
         {
             string? problem = args.Problem;
             if (args.Play is { } play) commandLine = CommandLineLaunch.Resolve(settings.Current, play, out problem);
@@ -111,7 +128,7 @@ public partial class App : Application
             noAutoLogin = shift || args.NoAutoLogin;
         }
         else StartPolEarly(() => ScreenSaver.Note(settings), pol.Records.EndOrphans, () => { });
-        var mainVm = ShowMainWindow(credentials, settings, pol, noAutoLogin, commandLine);
+        var mainVm = ShowMainWindow(credentials, settings, pol, noAutoLogin, commandLine, restart);
         CatchUpHookLogs();
         _ = SelfUpdate.TellIfUpdateWaiting(mainVm.UpdateNotice);
         SelfUpdate.TellIfHeldBack(args, mainVm.Notice);
@@ -249,7 +266,7 @@ public partial class App : Application
     }
 
     private MainViewModel ShowMainWindow(CredentialService credentials, SettingsService settings, PolSession pol, bool noAutoLogin,
-                                         CommandLineTarget? commandLine)
+                                         CommandLineTarget? commandLine, RestartTarget? restart)
     {
         ShutdownMode = ShutdownMode.OnMainWindowClose;
         var timer = new StepTimer("Main window");
@@ -264,6 +281,7 @@ public partial class App : Application
             if (LogOff(mainVm, mainWindow)) e.Cancel = true;
         };
         mainVm.CommandLine = commandLine;
+        mainVm.Restarting = restart;
         mainWindow.DataContext = mainVm;
         MainWindow = mainWindow;
         _started = true;

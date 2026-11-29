@@ -122,7 +122,7 @@ public static class AccountRules
         LoginCodes.HandleRejected => "Handle not accepted",
         LoginCodes.Stalled => "PlayOnline stopped responding",
         LoginCodes.AccountBlocked => "PlayOnline Notification",
-        LoginCodes.LauncherFailed => "PlayOnline didn't start",
+        LoginCodes.LauncherFailed or LoginCodes.Offline => "PlayOnline didn't start",
         LoginCodes.DetailsUnreadable => "Account details incomplete",
         _ => "Couldn't log in",
     };

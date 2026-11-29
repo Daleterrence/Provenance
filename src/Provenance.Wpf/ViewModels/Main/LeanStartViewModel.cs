@@ -20,7 +20,8 @@ internal sealed record LeanStartLinks(
     Action<PolSocialSnapshot> ApplySnapshot,
     Func<GameCheck?, Task> Play,
     Action ShowFull,
-    Action<string> Exit);
+    Action<string> Exit,
+    Action GameUp);
 
 internal sealed record LeanEnd(int Code, string? Failure, bool Handled);
 
@@ -202,14 +203,17 @@ internal sealed class LeanStartViewModel(IDialogs dialogs, IWindowManager window
             links.SetPhase(SessionPhase.LoggedOut);
             pol.Prestarter.Prestart();
             Finish();
+            links.GameUp();
             dialogs.Error(CantStart, failed);
             return new(0, null, true);
         }
         try { if (pol.Pid is { } game) await GameWindow.BringForwardWhenUpAsync(game); }
         catch (Exception ex) { Log.Warning(ex, "Could not bring the game window to the front"); }
+        pol.PutMovieBack();
         _shown = false;
         windows.CloseLeanStart();
         links.EndCancellable();
+        links.GameUp();
         var exit = await pol.WaitForExitAsync();
         pol.GameExited();
         if (HookExitText.GameEndedText(exit) is not { } ended)

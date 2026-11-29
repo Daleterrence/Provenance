@@ -112,6 +112,11 @@ internal sealed class GameStart(IDialogs dialogs, IWindowManager windows, ISetti
         pol.GameExited();
         var ended = HookExitText.GameEndedText(exit);
         if (ended is not null) Log.Error("FINAL FANTASY XI didn't start (pol.exe exit code {Code})", exit);
+        else if (exit == (int)HookExit.Dropped)
+        {
+            links.Exit("the game was ended to log it back in, and another copy does that");
+            return;
+        }
         else if (settings.Current.ExitAfterGameExits)
         {
             links.Exit("the game ended and Close Provenance when the game exits is on");

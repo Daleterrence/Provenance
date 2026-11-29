@@ -238,7 +238,8 @@ public static class AshitaBootFiles
 
         """.ReplaceLineEndings("\r\n");
 
-    public static string WriteLaunchCopy(string ashitaDir, string? source, string polExe, int playOnline, IReadOnlyList<string>? leaveOut = null)
+    public static string WriteLaunchCopy(string ashitaDir, string? source, string polExe, int playOnline, IReadOnlyList<string>? leaveOut = null,
+                                         bool skipMovie = false)
     {
         if (source is { Length: > 0 } && !FileNames.IsPlainFileName(source))
             throw new ArgumentException("The boot configuration has to be a file in Ashita's config\\boot folder.", nameof(source));
@@ -272,6 +273,7 @@ public static class AshitaBootFiles
         }
         using var pins = Hold(ashitaDir);
         if (leaveOut is { Count: > 0 }) LeaveOutAddons(ashitaDir, ini, source, leaveOut);
+        if (skipMovie) ini.Set("ffxi.registry", "0022", "0");
         ini.Save(target, backup: false);
 
         if (!ReadsRight(target, polExe))

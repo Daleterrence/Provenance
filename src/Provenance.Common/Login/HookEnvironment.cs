@@ -55,6 +55,7 @@ internal static class HookEnvironment
     internal static void SetAutoLogin(IDictionary<string, string?> env, SessionOptions options)
     {
         if (options.AcceptLicence) env[HookContract.Env.AcceptLicence] = "1";
+        if (options.Restart) env[HookContract.Env.Restart] = "1";
         if (AutoLogin.IsName(options.Character))
         {
             env[HookContract.Env.Character] = options.Character;
@@ -69,7 +70,8 @@ internal static class HookEnvironment
     {
         var env = new Dictionary<string, string?>();
         SetAutoLogin(env, options);
-        return string.Join("\n", new[] { HookContract.Env.AcceptLicence, HookContract.Env.Character, HookContract.Env.CharacterWorld, HookContract.Env.CharacterSlot }
+        return string.Join("\n", new[] { HookContract.Env.AcceptLicence, HookContract.Env.Character, HookContract.Env.CharacterWorld, HookContract.Env.CharacterSlot,
+                                         HookContract.Env.Restart }
             .Select(k => $"{k}={env.GetValueOrDefault(k)}"));
     }
 

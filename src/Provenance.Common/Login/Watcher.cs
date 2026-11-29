@@ -47,6 +47,19 @@ internal sealed class Watcher
         return (viewerDir, found ? polExe : null, launcherExe);
     }
 
+    internal static void WatchForDrop(int polPid)
+    {
+        var psi = new ProcessStartInfo(Path.Combine(HookFiles.NativeDir, HookFiles.WatcherExe))
+        {
+            WorkingDirectory = HookFiles.NativeDir, UseShellExecute = false, CreateNoWindow = true,
+        };
+        foreach (var arg in DropWatchArguments(polPid, HookFiles.RequiredDir, Environment.ProcessPath ?? "")) psi.ArgumentList.Add(arg);
+        using var started = Process.Start(psi);
+    }
+
+    internal static string[] DropWatchArguments(int polPid, string hookDir, string provenance) =>
+        ["--restart", polPid.ToString(System.Globalization.CultureInfo.InvariantCulture), hookDir.TrimEnd('\\', '/'), provenance];
+
     internal static ProcessStartInfo LauncherStart(string launcherExe, string polExe) =>
         StartInfo(launcherExe, [polExe, WatcherProcess.HookDllPath]);
 

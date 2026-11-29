@@ -12,6 +12,8 @@ public sealed class LaunchArgs
 
     public const string UpdateHeldSwitch = "--update-held";
 
+    public const string RestartSwitch = "--restart";
+
     public string[] All { get; }
     public bool NoAutoLogin { get; }
     public bool AfterUpdate { get; }
@@ -19,7 +21,9 @@ public sealed class LaunchArgs
     public bool UpdateHeld { get; }
     public PlayRequest? Play { get; }
     public string? Problem { get; }
-    public bool FromCommandLine => Play is not null || Problem is not null;
+
+    public int? Restart { get; }
+    public bool FromCommandLine => Play is not null || Problem is not null || Restart is not null;
 
     public LaunchArgs(string[] args)
     {
@@ -29,8 +33,11 @@ public sealed class LaunchArgs
         AfterUpdate = Has(AfterUpdateSwitch);
         ShiftHeld = Has(ShiftHeldSwitch);
         UpdateHeld = Has(UpdateHeldSwitch);
-        Play = CommandLine.Parse(args, out var problem, [NoAutoLoginSwitch, ShiftHeldSwitch, AfterUpdateSwitch, UpdateHeldSwitch]);
+        Play = CommandLine.Parse(args, out var problem, [NoAutoLoginSwitch, ShiftHeldSwitch, AfterUpdateSwitch, UpdateHeldSwitch, RestartSwitch]);
         Problem = problem;
+        int at = Array.FindIndex(args, a => a.Equals(RestartSwitch, StringComparison.OrdinalIgnoreCase));
+        if (at >= 0)
+            Restart = at + 1 < args.Length && int.TryParse(args[at + 1], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int pid) ? pid : 0;
     }
 
     public string[] ForRestart(bool shiftHeld)

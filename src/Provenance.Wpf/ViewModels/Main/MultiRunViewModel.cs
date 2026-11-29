@@ -352,6 +352,7 @@ public partial class MultiRunViewModel : ObservableObject, IMultiRunHost
                                                              progress, AskHandleName), token);
         }
         catch (Exception) when (token.IsCancellationRequested) { return await Stopped(); }
+        if (logIn.Code == 0 && Provenance.Common.Hook.HookFiles.Dir is not null) Restart.Clear(profile.Id);
         if (logIn.Code != 0)
         {
             await LetGoOfAccountAsync();

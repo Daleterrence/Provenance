@@ -200,7 +200,7 @@ public static class HookFiles
                     ? nowUtc - f.LastWriteTimeUtc > logAge
                     : ext.Equals(HookLogRelay.Marker, StringComparison.OrdinalIgnoreCase)
                         ? !File.Exists(PathIn(dir, pid, HookContract.Files.Log))
-                        : nowUtc - f.LastWriteTimeUtc > OrphanAge && !isAlive(pid);
+                        : nowUtc - f.LastWriteTimeUtc > (ForRestart(ext) ? logAge : OrphanAge) && !isAlive(pid) && !AwaitsRestart(dir, pid, ext);
                 if (!remove) continue;
                 f.Refresh();
                 if (!f.Exists) continue;
@@ -211,6 +211,12 @@ public static class HookFiles
         }
         return deleted;
     }
+
+    // a game that dropped is dead by the time its restart reads these, and may wait a good while for its turn
+    private static bool ForRestart(string ext) => ext is HookContract.Files.Restart or HookContract.Files.Dropped;
+
+    private static bool AwaitsRestart(string dir, int pid, string ext) =>
+        ext == HookContract.Files.Restart && File.Exists(PathIn(dir, pid, HookContract.Files.Dropped));
 
     internal static bool TryParse(string name, out int pid, out string ext)
     {

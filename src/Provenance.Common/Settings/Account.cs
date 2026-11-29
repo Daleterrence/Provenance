@@ -33,6 +33,8 @@ public sealed class Account
     public string? AutoLoginWorld { get; set; }
 
     public int? AutoLoginSlot { get; set; }
+
+    public bool RestartOnDrop { get; set; }
 }
 
 // the slot is its place on the game's character list, known once the game has shown it

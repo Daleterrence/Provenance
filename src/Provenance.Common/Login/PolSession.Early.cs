@@ -59,7 +59,7 @@ public sealed partial class PolSession
             EarlyStart.Chain chain = owner.EarlyChain ?? (ashita
                 ? (progress, token, hookStarted) => AshitaLauncher.StartViaAshita(owner._settings, owner._watcher, psi, polExe, launchId,
                                                                                   options.ThirdPartyHookProfile, progress, token, hookStarted,
-                                                                                  leaveOut: options.AshitaLeaveOut)
+                                                                                  leaveOut: options.AshitaLeaveOut, skipMovie: options.SkipMovie)
                 : (progress, token, _) => owner.Windower.Start(psi, polExe, launchId, options, progress, token, _answers));
             Action<ProcessStamp> record = ahead ? owner.Records.Park : stamp => owner.Records.Save(stamp, request.ProfileId);
             _current = new EarlyStart(chain, _voice, owner._pol, record, owner.Records.Clear,

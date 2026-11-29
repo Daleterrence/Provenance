@@ -71,5 +71,9 @@ public static class HookExitText
     };
 
     private static string LoadFailedText(string list) =>
-        $"PlayOnline didn't send {list switch { "status" => "your status", "friends" => "your friend list", "handles" => "your handles", "content_ids" => "your Content ID list", "groups" => "your friend groups", _ => "everything it needs at login" }}, so you've been logged out. Try again in a moment.";
+        $"PlayOnline didn't send {list switch { "status" => "your status", "friends" => "your friend list", "handles" => "your handles", "content_ids" => "your Content ID list", "groups" => "your friend groups", _ => "everything it needs at login" }}{LoadFailedEnd}";
+
+    private const string LoadFailedEnd = ", so you've been logged out. Try again in a moment.";
+
+    internal static bool IsLoadFailed(string text) => text.EndsWith(LoadFailedEnd, StringComparison.Ordinal);
 }
