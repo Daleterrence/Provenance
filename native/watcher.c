@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <wchar.h>
+#include <sddl.h>
 #include "hook/hook_contract.h"
 
 #define PATH_NOT_ANSI_EXIT 20
@@ -17,7 +18,7 @@ static void die(const char *m)
 static void usage(void)
 {
     fprintf(stderr, "watcher: usage: <pol.exe> <hook dll> | --attach <pid> <hook dll> | "
-                    "--windower <Hook.dll> <pol.exe> <hook dll>\n");
+                    "--windower <Hook.dll> <pol.exe> <hook dll> | --restart <pid> <ipc dir> <Provenance.exe>\n");
     exit(1);
 }
 
@@ -223,6 +224,45 @@ static int windower(int argc, WCHAR **arg)
     return hook_and_resume(&pi, dll, lstrlenA(dll) + 1, errmode, load_library, "LoadLibraryA");
 }
 
+static int restart(int argc, WCHAR **arg)
+{
+    WCHAR note[MAX_PATH * 2], *cmd;
+    char done[64], limit[16] = {0};
+    STARTUPINFOW si = { sizeof si };
+    SECURITY_ATTRIBUTES admins = { sizeof admins };
+    PROCESS_INFORMATION pi;
+    HANDLE pol, turn, waits[2];
+    DWORD pid, code = 0, n, turn_ms = 30 * 60 * 1000, got;
+    size_t room;
+    if (argc < 5) usage();
+    pid = wcstoul(arg[2], NULL, 10);
+    pol = pid ? OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid) : NULL;
+    if (!pol) die("pol.exe isn't running");
+    WaitForSingleObject(pol, INFINITE);
+    GetExitCodeProcess(pol, &code);
+    CloseHandle(pol);
+    _snwprintf_s(note, MAX_PATH * 2, _TRUNCATE, L"%ls\\pol_hook.%lu.%hs", arg[3], pid, IPC_DROPPED);
+    if (code != DROPPED_EXIT || GetFileAttributesW(note) == INVALID_FILE_ATTRIBUTES) return 0;
+    /* whoever made them and administrators, so nothing running as the player can take the turn or end one early */
+    ConvertStringSecurityDescriptorToSecurityDescriptorA("D:(A;;GA;;;OW)(A;;GA;;;BA)(A;;GA;;;SY)", SDDL_REVISION_1, &admins.lpSecurityDescriptor, NULL);
+    wsprintfA(done, IPC_RESTART_DONE, pid);
+    turn = CreateMutexA(&admins, FALSE, IPC_RESTART_TURN);
+    waits[0] = CreateEventA(&admins, TRUE, FALSE, done);
+    room = (size_t)lstrlenW(arg[4]) + 32;
+    cmd = malloc(room * sizeof(WCHAR));
+    if (!admins.lpSecurityDescriptor || !turn || !waits[0] || !cmd) die("couldn't set up the restart");
+    _snwprintf_s(cmd, room, _TRUNCATE, L"\"%ls\" --restart %lu", arg[4], pid);
+    n = GetEnvironmentVariableA("PROVENANCE_WATCHER_TURN_WAIT_MS", limit, sizeof limit);
+    if (n && n < sizeof limit && strtoul(limit, NULL, 10)) turn_ms = strtoul(limit, NULL, 10);
+    got = WaitForSingleObject(turn, turn_ms);
+    if (!CreateProcessW(arg[4], cmd, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) die("couldn't start Provenance");
+    printf("watcher: pol.exe %lu was ended over a lost connection, Provenance started again (pid %lu)\n", pid, pi.dwProcessId);
+    waits[1] = pi.hProcess;
+    WaitForMultipleObjects(2, waits, FALSE, INFINITE);
+    if (got == WAIT_OBJECT_0 || got == WAIT_ABANDONED) ReleaseMutex(turn);
+    return 0;
+}
+
 int wmain(int argc, WCHAR **argv)
 {
     WCHAR *pol, *dll;
@@ -233,6 +273,7 @@ int wmain(int argc, WCHAR **argv)
     int dllarg = attaching ? 3 : 2;
 
     if (argc > 1 && lstrcmpW(argv[1], L"--windower") == 0) return windower(argc, argv);
+    if (argc > 1 && lstrcmpW(argv[1], L"--restart") == 0) return restart(argc, argv);
     if (argc <= dllarg) usage();
     dll = full_path(argv[dllarg], "pol_hook.dll path is no good");
     if (attaching) {
