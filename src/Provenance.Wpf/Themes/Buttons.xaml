@@ -376,6 +376,11 @@
         <GradientStop Color="#260000" Offset="1" />
     </LinearGradientBrush>
     <SolidColorBrush x:Key="AccountLink.Edge" Color="#CC0000" />
+    <LinearGradientBrush x:Key="StatusLink.Fill" StartPoint="0,0" EndPoint="1,0">
+        <GradientStop Color="#082689" Offset="0" />
+        <GradientStop Color="#082689" Offset="0.4" />
+        <GradientStop Color="#040B2A" Offset="1" />
+    </LinearGradientBrush>
     <SolidColorBrush x:Key="TitleLink.Lift" Color="White" Opacity="0.14" />
     <SolidColorBrush x:Key="TitleLink.Sink" Color="Black" Opacity="0.38" />
 
@@ -441,5 +446,25 @@
         </Style.Resources>
         <Setter Property="Background" Value="{StaticResource AccountLink.Fill}" />
         <Setter Property="BorderBrush" Value="{StaticResource AccountLink.Edge}" />
+    </Style>
+
+    <Style x:Key="StatusLink" TargetType="ButtonBase" BasedOn="{StaticResource TitleLink}">
+        <Style.Resources>
+            <LinearGradientBrush x:Key="TitleLink.Lift" StartPoint="0,0" EndPoint="1,0">
+                <GradientStop Color="#0E36B8" Offset="0" />
+                <GradientStop Color="#0E36B8" Offset="0.4" />
+                <GradientStop Color="#0A1A56" Offset="1" />
+            </LinearGradientBrush>
+        </Style.Resources>
+        <Setter Property="Background" Value="{StaticResource StatusLink.Fill}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Worlds.Fine}" />
+        <Style.Triggers>
+            <Trigger Property="behaviours:State.Status" Value="maintenance">
+                <Setter Property="BorderBrush" Value="{DynamicResource Worlds.Maintenance}" />
+            </Trigger>
+            <Trigger Property="behaviours:State.Status" Value="down">
+                <Setter Property="BorderBrush" Value="{DynamicResource Worlds.Trouble}" />
+            </Trigger>
+        </Style.Triggers>
     </Style>
 </ResourceDictionary>

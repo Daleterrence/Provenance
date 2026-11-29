@@ -46,9 +46,9 @@ public sealed record WorldStatus(string Name, string Status, int? Online = null)
     public string Label => Status switch
     {
         "up" => "Up",
-        "partially-down" => "Partially down",
+        "partially-down" => "Partially Down",
         "down" => "Down",
-        "partial-maintenance" => "Partial maintenance",
+        "partial-maintenance" => "Partial Maintenance",
         "maintenance" => "Maintenance",
         _ => "Unknown",
     };

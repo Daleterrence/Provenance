@@ -317,24 +317,59 @@
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
     </Style>
 
-    <Style x:Key="WorldDot" TargetType="Ellipse">
-        <Setter Property="Fill" Value="{DynamicResource Text.3}" />
+    <SolidColorBrush x:Key="Worlds.Fine" Color="#2F5AC6" />
+    <SolidColorBrush x:Key="Worlds.Maintenance" Color="#D04F1F" />
+    <SolidColorBrush x:Key="Worlds.PartialMaintenance" Color="#BEA61D" />
+    <SolidColorBrush x:Key="Worlds.Trouble" Color="#FF2D2D" />
+    <SolidColorBrush x:Key="Worlds.Down" Color="#B52020" />
+    <SolidColorBrush x:Key="Worlds.PartiallyDown" Color="#7F3DD2" />
+
+    <Style x:Key="WorldsEdge" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource Worlds.Fine}" />
         <Style.Triggers>
-            <Trigger Property="behaviours:State.Status" Value="up">
-                <Setter Property="Fill" Value="{DynamicResource State.Online}" />
-            </Trigger>
             <Trigger Property="behaviours:State.Status" Value="maintenance">
-                <Setter Property="Fill" Value="{DynamicResource Accent.Gold}" />
-            </Trigger>
-            <Trigger Property="behaviours:State.Status" Value="partial-maintenance">
-                <Setter Property="Fill" Value="{DynamicResource Accent.Gold}" />
+                <Setter Property="Background" Value="{DynamicResource Worlds.Maintenance}" />
             </Trigger>
             <Trigger Property="behaviours:State.Status" Value="down">
-                <Setter Property="Fill" Value="{DynamicResource State.Down}" />
-            </Trigger>
-            <Trigger Property="behaviours:State.Status" Value="partially-down">
-                <Setter Property="Fill" Value="{DynamicResource State.Down}" />
+                <Setter Property="Background" Value="{DynamicResource Worlds.Trouble}" />
             </Trigger>
         </Style.Triggers>
     </Style>
+
+    <Style x:Key="WorldPill" TargetType="Border">
+        <Setter Property="Width" Value="112" />
+        <Setter Property="Height" Value="18" />
+        <Setter Property="CornerRadius" Value="9" />
+        <Setter Property="Background" Value="{DynamicResource Chip.Neutral}" />
+        <Style.Triggers>
+            <Trigger Property="behaviours:State.Status" Value="maintenance">
+                <Setter Property="Background" Value="{DynamicResource Worlds.Maintenance}" />
+            </Trigger>
+            <Trigger Property="behaviours:State.Status" Value="partial-maintenance">
+                <Setter Property="Background" Value="{DynamicResource Worlds.PartialMaintenance}" />
+            </Trigger>
+            <Trigger Property="behaviours:State.Status" Value="down">
+                <Setter Property="Background" Value="{DynamicResource Worlds.Down}" />
+            </Trigger>
+            <Trigger Property="behaviours:State.Status" Value="partially-down">
+                <Setter Property="Background" Value="{DynamicResource Worlds.PartiallyDown}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <DrawingImage x:Key="ServerCrystal">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="#D5DEF5" Geometry="M16,6.5L16,15.2L9.5,12.2Z" />
+                <GeometryDrawing Brush="#8EA0CE" Geometry="M16,6.5L22.5,12.2L16,15.2Z" />
+                <GeometryDrawing Brush="#5B7BD0" Geometry="M9.5,12.2L16,15.2L16,25.5L9.5,19.8Z" />
+                <GeometryDrawing Brush="#2F5AC6" Geometry="M22.5,12.2L22.5,19.8L16,25.5L16,15.2Z" />
+                <GeometryDrawing Geometry="M16,6.5L22.5,12.2L22.5,19.8L16,25.5L9.5,19.8L9.5,12.2Z">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="#8CBAC7E5" Thickness="0.6" LineJoin="Round" />
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
 </ResourceDictionary>

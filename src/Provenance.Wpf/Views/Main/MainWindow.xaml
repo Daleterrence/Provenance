@@ -48,26 +48,18 @@
                         <TextBlock Text="Square Enix Account" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
-                <controls:PopupToggle x:Name="WorldsChip" Style="{x:Null}" VerticalAlignment="Center"
-                                      Margin="0,0,6,0" Cursor="Hand" Padding="0" KeyboardNavigation.AcceptsReturn="True"
+                <controls:PopupToggle x:Name="WorldsChip" Style="{StaticResource StatusLink}" KeyboardNavigation.AcceptsReturn="True"
                                       shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                                      behaviours:State.Status="{Binding News.WorldsState}"
                                       Click="OnWorldsChip" IsChecked="{Binding IsOpen, ElementName=WorldsPopup, Mode=OneWay}"
+                                      ToolTip="{Binding News.WorldsSummary}" AutomationProperties.HelpText="{Binding News.WorldsSummary}"
                                       AutomationProperties.Name="FINAL FANTASY XI world status (PlayOnline Server Status)">
-                    <controls:PopupToggle.Template>
-                        <ControlTemplate TargetType="controls:PopupToggle">
-                            <Border CornerRadius="11" Padding="10,3" Background="{DynamicResource Surface.2}"
-                                    BorderBrush="{DynamicResource Border.Hair}" BorderThickness="1">
-                                <ContentPresenter />
-                            </Border>
-                        </ControlTemplate>
-                    </controls:PopupToggle.Template>
-                    <StackPanel Orientation="Horizontal">
-                        <Ellipse Width="8" Height="8" Margin="0,0,8,0" VerticalAlignment="Center"
-                                 Style="{StaticResource WorldDot}" behaviours:State.Status="{Binding News.WorldsState}" />
-                        <TextBlock Text="{Binding News.WorldsSummary}" FontSize="12" Foreground="{DynamicResource Text.2}" VerticalAlignment="Center" />
-                        <controls:SvgIcon Glyph="down" Flat="True" Width="14" Height="14" Margin="6,0,0,0" Foreground="{DynamicResource Text.3}"
+                    <Grid>
+                        <Image Source="{StaticResource ServerCrystal}" Width="19" Height="28" HorizontalAlignment="Left" Margin="11,0,0,0" />
+                        <TextBlock Text="Server Status" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        <controls:SvgIcon Glyph="down" Flat="True" Width="14" Height="14" HorizontalAlignment="Right" Margin="0,0,8,0"
                                           Filled="{Binding IsOpen, ElementName=WorldsPopup}" />
-                    </StackPanel>
+                    </Grid>
                 </controls:PopupToggle>
                 <Button Width="44" Height="40" Padding="0"
                         Style="{StaticResource IconButton}" Foreground="{DynamicResource Text.2}"
@@ -86,38 +78,63 @@
 
         <Popup x:Name="WorldsPopup" StaysOpen="False" PlacementTarget="{Binding ElementName=WorldsChip}"
                Placement="Bottom" VerticalOffset="4" AllowsTransparency="True" PopupAnimation="Fade">
-            <Border CornerRadius="{StaticResource Radius.Panel}" Padding="14,10" Background="{DynamicResource Surface.2}" MinWidth="240"
+            <Border CornerRadius="{StaticResource Radius.Panel}" Background="{DynamicResource Surface.2}" Width="392"
                     BorderBrush="{DynamicResource Border.Hair}" BorderThickness="1">
                 <StackPanel>
-                    <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,6">
-                        <TextBlock Text="World status" FontSize="12" FontWeight="SemiBold" />
-                        <TextBlock Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center" FontSize="11"
-                                   Foreground="{DynamicResource Text.3}" Text="{Binding News.WorldsTotalText}"
-                                   Visibility="{Binding News.WorldsTotalText, Converter={StaticResource NullToVisibilityConverter}}" />
+                    <Grid Height="38">
+                        <Border CornerRadius="5,5,0,0" Background="{StaticResource StatusLink.Fill}" />
+                        <Border Width="5" HorizontalAlignment="Left" CornerRadius="5,0,0,0"
+                                Style="{StaticResource WorldsEdge}" behaviours:State.Status="{Binding News.WorldsState}" />
+                        <StackPanel Orientation="Horizontal" Margin="17,0,12,0">
+                            <Image Source="{StaticResource ServerCrystal}" Width="15" Height="22" Margin="0,0,10,0" />
+                            <TextBlock Text="{Binding News.WorldsSummary}" Foreground="White" FontFamily="Arial" FontSize="14" FontWeight="Bold"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
                     </Grid>
-                    <ItemsControl ItemsSource="{Binding News.Worlds}">
+                    <Grid ColumnDefinitions="*,Auto" Margin="14,9,14,8"
+                          Visibility="{Binding News.WorldsTotalText, Converter={StaticResource NullToVisibilityConverter}}">
+                        <TextBlock Text="Total Online Now" FontSize="12" Foreground="{DynamicResource Text.2}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{Binding News.WorldsTotalText}" FontSize="17" FontWeight="SemiBold" />
+                    </Grid>
+                    <Border Height="1" Background="{DynamicResource Border.Hair}" />
+                    <ItemsControl ItemsSource="{Binding News.Worlds}" AlternationCount="4" Margin="6,8,6,2">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,2,16,2" ToolTip="{Binding Label}">
-                                    <Ellipse Width="7" Height="7" Margin="0,0,7,0" VerticalAlignment="Center"
-                                             Style="{StaticResource WorldDot}" behaviours:State.Status="{Binding Status}" />
-                                    <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="12" Foreground="{DynamicResource Text.2}" />
-                                    <TextBlock Grid.Column="2" Margin="10,0,0,0" VerticalAlignment="Center" FontSize="11"
-                                               Foreground="{DynamicResource Text.3}" Text="{Binding OnlineText}"
-                                               Visibility="{Binding OnlineText, Converter={StaticResource NullToVisibilityConverter}}" />
+                                <Grid ToolTip="{Binding Label}">
+                                    <Border x:Name="Stripe" Background="{DynamicResource Border.Hair}" Opacity="0.45" Visibility="Collapsed" />
+                                    <Grid ColumnDefinitions="*,Auto,Auto" Margin="8,4">
+                                        <TextBlock Text="{Binding Name}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center" FontSize="11"
+                                                   Foreground="{DynamicResource Text.3}" Text="{Binding OnlineText}"
+                                                   Visibility="{Binding OnlineText, Converter={StaticResource NullToVisibilityConverter}}" />
+                                        <Border Grid.Column="2" Margin="8,0,0,0" Style="{StaticResource WorldPill}" behaviours:State.Status="{Binding Status}"
+                                                Visibility="{Binding IsUp, Converter={StaticResource InvertBoolToVis}}">
+                                            <TextBlock Text="{Binding Label}" Foreground="White" FontFamily="Arial" FontSize="10.5" FontWeight="Bold"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                    </Grid>
                                 </Grid>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding (ItemsControl.AlternationIndex), RelativeSource={RelativeSource AncestorType=ContentPresenter}}" Value="0">
+                                        <Setter TargetName="Stripe" Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding (ItemsControl.AlternationIndex), RelativeSource={RelativeSource AncestorType=ContentPresenter}}" Value="1">
+                                        <Setter TargetName="Stripe" Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <TextBlock Margin="0,8,0,0" FontSize="11" Foreground="{DynamicResource Text.3}" Text="{Binding News.WorldsCheckedText}"
-                               Visibility="{Binding News.WorldsCheckedText, Converter={StaticResource NullToVisibilityConverter}}" />
-                    <Button Margin="0,8,0,0" Style="{StaticResource SmallButton}"
-                            Command="{Binding News.OpenServerStatusCommand}" AutomationProperties.Name="Open World Status">
-                        <TextBlock Text="Open World Status" VerticalAlignment="Center" />
-                    </Button>
+                    <Grid ColumnDefinitions="*,Auto" Margin="14,10,14,12">
+                        <TextBlock FontSize="11" Foreground="{DynamicResource Text.3}" Text="{Binding News.WorldsCheckedText}" VerticalAlignment="Center" />
+                        <Button Grid.Column="1" Style="{StaticResource SmallButton}"
+                                Command="{Binding News.OpenServerStatusCommand}" AutomationProperties.Name="Open Server Status">
+                            <TextBlock Text="Open Server Status" VerticalAlignment="Center" />
+                        </Button>
+                    </Grid>
                 </StackPanel>
             </Border>
         </Popup>

@@ -62,7 +62,7 @@ public partial class NewsViewModel : ObservableObject
 
     public ObservableCollection<WorldStatus> Worlds { get; } = new();
 
-    [ObservableProperty] private string _worldsSummary = "Checking world status...";
+    [ObservableProperty] private string _worldsSummary = "Checking server status...";
     [ObservableProperty] private string _worldsState = "";
     [ObservableProperty] private string _worldsCheckedText = "";
     [ObservableProperty] private string _worldsTotalText = "";
@@ -70,7 +70,7 @@ public partial class NewsViewModel : ObservableObject
     public static string TotalOnlineText(IEnumerable<WorldStatus> worlds)
     {
         var counts = worlds.Where(w => w.Online != null).Select(w => w.Online!.Value).ToList();
-        return counts.Count == 0 ? "" : "Total Online Now: " + counts.Sum().ToString("N0", CultureInfo.InvariantCulture);
+        return counts.Count == 0 ? "" : counts.Sum().ToString("N0", CultureInfo.InvariantCulture);
     }
 
     private DateTime _worldsAt = DateTime.MinValue;
@@ -109,7 +109,7 @@ public partial class NewsViewModel : ObservableObject
         var list = fetch.Items;
         if (list.Count == 0)
         {
-            if (Worlds.Count == 0) { WorldsSummary = "World status isn't available"; WorldsState = ""; }
+            if (Worlds.Count == 0) { WorldsSummary = "Server status isn't available"; WorldsState = ""; }
             for (int i = 0; i < Worlds.Count; i++)
                 if (Worlds[i].Online != null) Worlds[i] = Worlds[i] with { Online = null };
             WorldsTotalText = "";
@@ -120,16 +120,7 @@ public partial class NewsViewModel : ObservableObject
         Worlds.Clear();
         foreach (var w in list) Worlds.Add(fetch.Stale ? w with { Online = null } : w);
         WorldsTotalText = TotalOnlineText(Worlds);
-        var notUp = list.Where(w => !w.IsUp).ToList();
-        bool onlyMaintenance = notUp.All(w => w.Status is "maintenance" or "partial-maintenance");
-        WorldsSummary = notUp.Count switch
-        {
-            0 => $"All {list.Count} worlds up",
-            _ when notUp.Count == list.Count => onlyMaintenance ? "All worlds in maintenance" : "Worlds are down",
-            1 => $"{notUp[0].Name}: {notUp[0].Label}",
-            _ => $"{notUp.Count} worlds {(onlyMaintenance ? "in maintenance" : "not up")}",
-        };
-        WorldsState = notUp.Count == 0 ? "up" : onlyMaintenance ? "maintenance" : "down";
+        (WorldsState, WorldsSummary) = WorldsOverview.Of(list);
     }
 
     [RelayCommand]
