@@ -425,13 +425,12 @@
     </ControlTemplate>
 
     <Style x:Key="TitleLink" TargetType="ButtonBase">
-        <Setter Property="Width" Value="204" />
+        <Setter Property="Width" Value="164" />
         <Setter Property="Height" Value="40" />
         <Setter Property="Padding" Value="0" />
         <Setter Property="Foreground" Value="White" />
         <Setter Property="FontFamily" Value="Arial" />
-        <Setter Property="FontSize" Value="13.5" />
-        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="FontSize" Value="12" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="SnapsToDevicePixels" Value="True" />
         <Setter Property="Template" Value="{StaticResource TitleLink.Template}" />
