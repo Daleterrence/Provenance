@@ -36,20 +36,20 @@ internal static class AddonsPageBuilder
     }
 
     internal static AddonsPage Build(AddonsTarget target, IReadOnlyDictionary<string, WindowerAddonList> lists, WindowerAddonList? extras, AddonsScan? scan,
-                                     AutoLoginReach reach) => target switch
+                                     bool autoLogin) => target switch
     {
         { Platform: ThirdPartyHook.Windower, Folder: null } =>
             AddonsPage.Empty("Provenance couldn't find Windower. Choose its folder under Windower/Ashita first."),
         { Platform: ThirdPartyHook.Windower, Folder: { } dir } when FolderPins.Linked(dir) => AddonsPage.Empty(WindowerInstall.LinkedText),
-        { Platform: ThirdPartyHook.Windower, Folder: { } dir } => BuildWindower(dir, target.Profile, lists, extras, scan as WindowerScan, reach),
+        { Platform: ThirdPartyHook.Windower, Folder: { } dir } => BuildWindower(dir, target.Profile, lists, extras, scan as WindowerScan, autoLogin),
         { Platform: ThirdPartyHook.Ashita, Folder: null } =>
             AddonsPage.Empty("Provenance couldn't find Ashita. Choose its folder under Windower/Ashita first."),
-        { Platform: ThirdPartyHook.Ashita, Folder: { } dir } => BuildAshita(dir, target.Profile, scan as AshitaScan, reach),
+        { Platform: ThirdPartyHook.Ashita, Folder: { } dir } => BuildAshita(dir, target.Profile, scan as AshitaScan, autoLogin),
         _ => AddonsPage.Empty("Choose Windower or Ashita and its folder under Windower/Ashita first."),
     };
 
     private static AddonsPage BuildWindower(string dir, string profileName, IReadOnlyDictionary<string, WindowerAddonList> lists, WindowerAddonList? extras,
-                                      WindowerScan? scan, AutoLoginReach reach)
+                                      WindowerScan? scan, bool autoLogin)
     {
         scan ??= (WindowerScan)Scan(new AddonsTarget(ThirdPartyHook.Windower, dir, profileName))!;
         var page = new AddonsPage { Platform = ThirdPartyHook.Windower };
@@ -109,7 +109,7 @@ internal static class AddonsPageBuilder
                 badges.Add(problem);
                 canTurnOn = false;
             }
-            bool replaced = kind == AddonKind.Addon && Replaced(key, AutoLogin.WindowerAddon, reach, badges);
+            bool replaced = kind == AddonKind.Addon && Replaced(key, AutoLogin.WindowerAddon, autoLogin, badges);
             var loaded = kind == AddonKind.Addon ? loadedAddons : loadedPlugins;
             AddonGroup? group = null;
             if (loaded.TryGetValue(key, out var why) && why.StartsWith(LoadedBy, StringComparison.Ordinal))
@@ -162,7 +162,7 @@ internal static class AddonsPageBuilder
         return reasons;
     }
 
-    private static AddonsPage BuildAshita(string dir, string bootName, AshitaScan? scan, AutoLoginReach reach)
+    private static AddonsPage BuildAshita(string dir, string bootName, AshitaScan? scan, bool autoLogin)
     {
         if (string.IsNullOrWhiteSpace(bootName)) return AddonsPage.Empty("Choose a boot configuration under Windower/Ashita first.");
         var path = AddonSwitches.BootPath(dir, bootName);
@@ -206,7 +206,7 @@ internal static class AddonsPageBuilder
             if (!installed) badges.Add(Badges.NotInAshita);
             if (problem is not null) badges.Add(problem);
             else if (installed && !AddonSwitches.Loadable(kind, key)) badges.Add(problem = Badges.BadName);
-            bool replaced = kind == AddonKind.Addon && Replaced(key, AutoLogin.AshitaAddon, reach, badges);
+            bool replaced = kind == AddonKind.Addon && Replaced(key, AutoLogin.AshitaAddon, autoLogin, badges);
             bool on = state == AshitaLoad.On, canTurnOn = installed && problem is null, byScript = state == AshitaLoad.ByScript;
             return new RowData(kind, listing)
             {
@@ -259,12 +259,11 @@ internal static class AddonsPageBuilder
 
     private static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
-    // the game leaves the addon out for those accounts, so it's only locked when that's every one of them
-    private static bool Replaced(string key, string addon, AutoLoginReach reach, List<AddonBadge> badges)
+    private static bool Replaced(string key, string addon, bool autoLogin, List<AddonBadge> badges)
     {
-        if (reach == AutoLoginReach.Nobody || !Same(key, addon)) return false;
-        badges.Add(reach == AutoLoginReach.EveryAccount ? Badges.ReplacedForEveryone : Badges.ReplacedForSome);
-        return reach == AutoLoginReach.EveryAccount;
+        if (!autoLogin || !Same(key, addon)) return false;
+        badges.Add(Badges.Replaced);
+        return true;
     }
 
     private static AddonBadge? WindowerProblem(WindowerPluginInfo p) =>
@@ -292,11 +291,9 @@ internal static class AddonsPageBuilder
             "This plugin was built for a different version of Ashita, so Ashita won't load it.", Warn: true);
         public static readonly AddonBadge Incompatible = new(AshitaInstall.IncompatibleText,
             "Provenance keeps this off whenever it starts the game. Your Ashita settings aren't changed.", Warn: true);
-        public static readonly AddonBadge ReplacedForEveryone = new("Replaced by Auto-login",
-            "Provenance's Auto-login does this addon's job, so it doesn't load and is disabled. To use it instead, turn off Accept the licence agreement "
-            + $"and choose {AutoLoginSettings.NoneText} for every account under Auto-login.");
-        public static readonly AddonBadge ReplacedForSome = new("Replaced by Auto-login",
-            "Provenance's Auto-login does this addon's job, so it doesn't load for an account with a character chosen under Auto-login.");
+        public static readonly AddonBadge Replaced = new("Replaced by Auto-login",
+            $"Provenance's Auto-login does this addon's job, so it doesn't load and is disabled. To use it instead, choose {AutoLoginSettings.NoneText} "
+            + $"and turn off {AutoLoginSettings.RestartText} for every account under Auto-login, then turn off Accept the licence agreement.");
         public static readonly AddonBadge BadName = new("Name Ashita can't load",
             "Ashita can't load a name like this one from a script or boot configuration. Rename it to plain letters and numbers to use it.", Warn: true);
     }

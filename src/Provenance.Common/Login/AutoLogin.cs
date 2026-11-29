@@ -4,8 +4,6 @@ using Provenance.Common.Social;
 
 namespace Provenance.Common.Login;
 
-public enum AutoLoginReach { Nobody, SomeAccounts, EveryAccount }
-
 public static class AutoLogin
 {
     public const string WindowerAddon = "autoenterkey";
@@ -23,20 +21,20 @@ public static class AutoLogin
     {
         var (name, world) = IsName(options.CharacterOverride) ? (options.CharacterOverride, options.WorldOverride) : (account?.AutoLoginCharacter, account?.AutoLoginWorld);
         bool picks = IsName(name);
+        int? slot = !picks && IsSlot(account?.AutoLoginSlot) ? account!.AutoLoginSlot : null;
         return options with
         {
-            AcceptLicence = settings.AcceptLicenceAgreement,
+            AcceptLicence = AcceptsLicence(settings) || picks || slot is not null,
             Character = picks ? name : null,
             CharacterWorld = picks && IsWorld(world) ? world : null,
-            CharacterSlot = !picks && IsSlot(account?.AutoLoginSlot) ? account!.AutoLoginSlot : null,
+            CharacterSlot = slot,
         };
     }
 
-    // which accounts' games leave the login addons out, the same test as TakesOver
-    public static AutoLoginReach Reach(LauncherSettings settings) =>
-        settings.AcceptLicenceAgreement ? AutoLoginReach.EveryAccount
-        : settings.Profiles.Any(p => IsName(p.AutoLoginCharacter) || IsSlot(p.AutoLoginSlot)) ? AutoLoginReach.SomeAccounts
-        : AutoLoginReach.Nobody;
+    public static bool LicenceForced(LauncherSettings settings) =>
+        settings.Profiles.Any(p => p.RestartOnDrop || IsName(p.AutoLoginCharacter) || IsSlot(p.AutoLoginSlot));
+
+    public static bool AcceptsLicence(LauncherSettings settings) => settings.AcceptLicenceAgreement || LicenceForced(settings);
 
     // a snapshot with no characters in it leaves what's known alone. POL has no slots, so ones the game's list gave are kept
     public static bool Learn(Account account, PolSocialSnapshot snap)

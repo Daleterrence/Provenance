@@ -9,9 +9,9 @@
             <TextBlock Style="{StaticResource IntroText}" Margin="0,0,0,14"
                        Text="{x:Static settings:AutoLoginSettings.IntroText}" />
             <Border Style="{StaticResource Card}">
-                <HeaderedContentControl Header="Accept the licence agreement"
-                                        Tag="Accepts the licence agreement window when the game shows it, for every account.">
+                <HeaderedContentControl Header="Accept the licence agreement" Tag="{Binding LicenceHelp}">
                     <ToggleButton Style="{StaticResource Switch}" IsChecked="{Binding AcceptLicence}"
+                                  IsEnabled="{Binding LicenceForced, Converter={StaticResource InvertBool}}"
                                   AutomationProperties.Name="Accept the licence agreement" />
                 </HeaderedContentControl>
             </Border>
@@ -23,6 +23,7 @@
                     <DataTemplate>
                         <Border Margin="0,0,0,8" Padding="12,8" CornerRadius="{StaticResource Radius.Panel}" Background="{DynamicResource Surface.1}"
                                 BorderBrush="{DynamicResource Border.Hair}" BorderThickness="1">
+                            <StackPanel>
                             <Grid ColumnDefinitions="*,Auto">
                                 <StackPanel Margin="0,0,10,0" VerticalAlignment="Center">
                                     <TextBlock Text="{Binding Name}" FontSize="14" TextTrimming="CharacterEllipsis" />
@@ -34,6 +35,21 @@
                                           SelectedIndex="{Binding Index}"
                                           AutomationProperties.Name="{Binding DropdownName}" />
                             </Grid>
+                            <Grid ColumnDefinitions="*,Auto" Margin="0,10,0,0">
+                                <StackPanel Margin="0,0,10,0">
+                                    <TextBlock Text="{x:Static settings:AutoLoginSettings.RestartText}" FontSize="13" TextWrapping="Wrap" />
+                                    <TextBlock Text="{x:Static settings:AutoLoginSettings.RestartHelpText}" FontSize="11" TextWrapping="Wrap"
+                                               Style="{StaticResource Help}" />
+                                    <TextBlock Text="{x:Static settings:AutoLoginSettings.RestartNeedsText}" FontSize="11" TextWrapping="Wrap"
+                                               Style="{StaticResource Help}" />
+                                    <TextBlock Text="{x:Static settings:AutoLoginSettings.RestartOtpText}" FontSize="11" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource State.Down}" Margin="0,4,0,0"
+                                               Visibility="{Binding UsesOtp, Converter={StaticResource BoolToVis}}" />
+                                </StackPanel>
+                                <ToggleButton Grid.Column="1" Style="{StaticResource Switch}" VerticalAlignment="Top" IsChecked="{Binding Restart}"
+                                              AutomationProperties.Name="{Binding RestartName}" />
+                            </Grid>
+                            </StackPanel>
                         </Border>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
