@@ -44,7 +44,7 @@ public static class CommandLineLaunch
             problem = NotSetUp(platform);
             return null;
         }
-        if (r.Profile is null) return new(account, platform, null, r.Character);
+        if (r.Profile is null) return new(account, platform, null, r.Character, r.World);
         var picked = installed.Choices.FirstOrDefault(c => c.Name.Equals(r.Profile, StringComparison.OrdinalIgnoreCase)
                                                            || c.Shown.Equals(r.Profile, StringComparison.OrdinalIgnoreCase));
         if (picked.Name is null)
@@ -52,7 +52,7 @@ public static class CommandLineLaunch
             problem = NoProfile(platform, r.Profile);
             return null;
         }
-        return new(account, platform, picked.Name, r.Character);
+        return new(account, platform, picked.Name, r.Character, r.World);
     }
 
     private static Installed? Look(ThirdPartyHook platform, LauncherSettings s)
