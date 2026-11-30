@@ -29,6 +29,59 @@ Everything here describes `v1.0.0-pb.2.3`, and every link points at that release
 - Provenance itself (`Provenance.exe`) is the app you actually see. Its code is in [`src/`][src].
 - Windows Credential Manager is Windows' built-in password store, and you can open it from Control Panel if you fancy a look.
 
+## The whole thing at a glance
+
+This is the order things happen in when you save an account and press Play. The sections below go through each step, with the code.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User
+    participant App as Provenance.exe
+    participant CM as Credential Manager
+    participant Mirror as Patch servers
+    participant OTP as 1Password / Bitwarden / KeePassXC
+    participant Watcher as Provenance Watcher
+    participant Pol as pol.exe + pol_hook.dll
+    participant Core as polcore.dll
+    participant SE as Square Enix
+
+    Note over User,CM: Saving an account
+    User->>App: enter PlayOnline and Square Enix details
+    App->>CM: save PVW2 blobs (DPAPI + cred.key entropy)
+
+    Note over User,Mirror: Pressing Play
+    User->>App: Play
+    App->>CM: read and decrypt entries
+    App->>Mirror: check viewer is up to date, check pol.exe / polcore.dll builds
+    opt one-time password configured
+        App->>OTP: fetch six-digit code
+        OTP-->>App: code
+        App->>CM: one-shot OTP entry
+    end
+    opt entries differ from saved ones
+        App->>CM: one-shot POL / SEA entries
+    end
+    App->>Watcher: start (env holds entry names only)
+    Watcher->>Pol: start suspended, load pol_hook.dll, resume
+
+    Note over Pol,SE: Inside pol.exe
+    Pol->>Pol: hook replaces the viewer menu and login screen
+    opt login is on its way
+        Pol->>SE: early read-only connect to ci000.pol.com:51240
+        SE-->>Pol: login server line
+    end
+    Pol->>CM: read entries, check PVW2, decrypt
+    CM-->>Pol: IDs and passwords
+    Pol->>Core: set encoded password, host, ID, SE account and OTP
+    Pol->>Core: start login, tick POLCON_STEP / IDLE
+    Core->>SE: authenticate
+    SE-->>Core: accepted
+    Pol-->>App: log lines and login progress
+    App->>CM: delete one-shot entries
+    App-->>User: character list, then game starts
+```
+
 ## 1. Saving your details
 
 When you save an account, your details get encrypted and stored in Windows Credential Manager on your PC, and that's it. Saving them doesn't send them anywhere. The only time they ever leave your PC is when you log in, which is what the rest of this page is about.
