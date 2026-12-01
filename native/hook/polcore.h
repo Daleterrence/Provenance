@@ -513,6 +513,7 @@ static int handle_get(BYTE *b, int slot, pol_handle *h)
     return slot >= 0 && slot < 64 && pc_get_handle(b, (unsigned)slot, h) >= 0 && (h->lo & 1);
 }
 
+#define POLCORE_LINK_COUNT        3
 #define POLCORE_LINK_SIZE         0x3a00
 #define POLCORE_LINK_LAST_SEND    0x39d4
 #define POLCORE_LINK_STEP         0x208
@@ -545,7 +546,7 @@ static int pc_link_connected(BYTE *b)
 {
     int s = *pc_link_index(b);
     BYTE *step;
-    if (s < 0 || s > 15) return 0;
+    if (s < 0 || s >= POLCORE_LINK_COUNT) return 0;
     step = pc_addr_of(b, AT_LINKS) + s * POLCORE_LINK_SIZE + POLCORE_LINK_STEP;
     return !IsBadReadPtr(step, 1) && *step >= POLCORE_LINK_CONNECTED;
 }

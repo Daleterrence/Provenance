@@ -288,7 +288,7 @@ static void hold_link_watch(BYTE *b)
 {
     int s = *pc_link_index(b);
     DWORD *at, sent;
-    if (s < 0 || s > 15) return;
+    if (s < 0 || s >= POLCORE_LINK_COUNT) return;
     at = pc_link_last_send(b, s);
     if (IsBadReadPtr(at, 4) || !(sent = *at) || sent == g_link_sent) return;
     g_link_sent = sent;
