@@ -268,8 +268,8 @@ static void profiles_profile_build(BYTE *b)
     it = profile_db_get(b, s, "z_hid", rec);
     memset(hid, 0, sizeof hid);
     if (pc_has(b, SV_FORMAT_HID)) {
-        DWORD lo = it ? (DWORD)it->v.u64 : 0, hi = 0;
-        if (!lo) { lo = (DWORD)g_prof_hid; hi = (DWORD)(g_prof_hid >> 32); }
+        DWORD lo = it ? (DWORD)it->v.u64 : 0, hi = it ? (DWORD)(it->v.u64 >> 32) : 0;
+        if (!lo && !hi) { lo = (DWORD)g_prof_hid; hi = (DWORD)(g_prof_hid >> 32); }
         pc_format_hid(b, hid, lo, hi);
     }
     hid[0x20] = 0;

@@ -154,6 +154,8 @@ static int db_job_pending(BYTE *b, db_job *j, int r, int cancel_on_drain)
 static int hold_db_free(void);
 
 static pfb_hdr *g_pfb;
+/* PFB_LOAD decrypts the WORD at +0x18 times 8 bytes from +0x20 in place, without checking the file's that long */
+static int profile_db_pfb_fits(const BYTE *buf, DWORD sz) { return buf[0x1b] != 1 || *(const WORD *)(buf + 0x18) * 8u + 0x20 <= sz; }
 static pfb_hdr *profile_db_pfb_load(BYTE *b, const WCHAR *file, const char *tag)
 {
     WCHAR path[0x200 + 32];
@@ -161,7 +163,7 @@ static pfb_hdr *profile_db_pfb_load(BYTE *b, const WCHAR *file, const char *tag)
     BYTE *buf = profile_db_file_read(b, file, path, 0x20, 0x100000, 16, 0, &sz);
     pfb_hdr *p;
     if (!buf) return NULL;
-    p = buf[3] == 0 ? pc_pfb_load(b, buf) : NULL;
+    p = buf[3] == 0 && profile_db_pfb_fits(buf, sz) ? pc_pfb_load(b, buf) : NULL;
     if (!p) { HeapFree(GetProcessHeap(), 0, buf); return NULL; }
     base_log("%s%ls loaded, %u items, %u tables\r\n", tag, file, p->nItems, p->nTabs);
     return p;
