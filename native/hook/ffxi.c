@@ -851,10 +851,6 @@ static void fx_send_pump(BYTE *b)
     const char *no;
     if (g_fx.job >= 0) {
         if ((r = pc_mail_send_check(b, g_fx.job)) == 0) return;
-        if (r == NO_SLOT) {
-            g_fx.job = -1;
-            return;
-        }
         base_log("ffxi: a %s %s (%d)\r\n", g_fx.cur_token[0] ? "message from Provenance" : "chat line message", r == 1 ? "went" : "didn't go", r);
         mail_send_paced(r, now - g_fx.started);
         fx_send_done(r == 1, requests_failed(r));

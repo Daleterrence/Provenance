@@ -228,13 +228,12 @@ static void mail_send_pump(BYTE *b)
 {
     static int said;
     char *buf, st[24];
-    int i, r, why, again = 0;
+    int i, r, why;
     ULONGLONG ms;
     for (i = 0; i < g_s.send_queue_n; i++) {
         sendrec *s = &g_sq[i];
         if (s->job < 0 || (r = pc_mail_send_check(b, s->job)) == 0) continue;
         s->job = -1;
-        if (r == NO_SLOT) { mail_send_note(s->token, "queued"); again = 1; continue; }
         if (r == 1) lstrcpyA(st, "sent"); else lstrcpyA(st, requests_failed(r));
         mail_send_result(s->token, st, s->msg);
         if (r == 1) mail_send_sent_record(b, s->msg);
@@ -247,7 +246,7 @@ static void mail_send_pump(BYTE *b)
         mail_send_paced(r, ms);
         mail_send_drop(i--);
     }
-    if (mail_send_built()) { if (!again) mail_send_start(b); return; }
+    if (mail_send_built()) { mail_send_start(b); return; }
     if (g_s.send_queue_n >= SEND_MAX || g_s.draining || g_s.answer_kind || handles_switching() || !requests_waiting(REQ_SEND) ||
         requests_new(REQ_ANSWER) || requests_new(REQ_GROUP))
         return;
