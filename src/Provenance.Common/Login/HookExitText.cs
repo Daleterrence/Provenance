@@ -8,10 +8,10 @@ public static class HookExitText
     public const string DetailsAgainLead = "Provenance needs this account's login details again.";
     public const string DetailsAgainText = DetailsAgainLead + " Press Manage Accounts and edit this account to add them.";
 
-    // POL's password box stops at 16 and polcore has no room for more, a longer one gets refused before pol.exe sees it
-    public const int MaxPolPasswordLength = 16;
+    // PlayOnline passwords are 8-15 characters, and polcore overruns its buffer on a 16th
+    public const int MaxPolPasswordLength = 15;
     public const string PolPasswordTooLongText =
-        "Your saved PlayOnline password is longer than 16 characters, which PlayOnline doesn't allow. Press Manage Accounts, edit this account and enter it again.";
+        "Your saved PlayOnline password is longer than 15 characters, which PlayOnline doesn't allow. Press Manage Accounts, edit this account and enter it again.";
 
     public const string PlayUnreadableText = "Provenance couldn't start the game. Close Provenance and open it again.";
     public const string PlayRefusedText = "PlayOnline didn't let the game start. Log in again and try once more.";

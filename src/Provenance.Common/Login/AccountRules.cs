@@ -56,7 +56,7 @@ public static class AccountRules
             return new("A PlayOnline ID is 8 letters and numbers.", AccountField.PolId);
         if (required && polPassword.Length == 0) return new("Enter your PlayOnline password.", AccountField.PolPassword);
         if (polPassword.Length > HookExitText.MaxPolPasswordLength)
-            return new("A PlayOnline password can't be longer than 16 characters.", AccountField.PolPassword);
+            return new("A PlayOnline password can't be longer than 15 characters.", AccountField.PolPassword);
         if (PasswordProblem(polPassword) is { } polPasswordProblem) return new(polPasswordProblem, AccountField.PolPassword);
         if (required && squareEnixId.Length == 0) return new("Enter your Square Enix ID.", AccountField.SquareEnixId);
         if (squareEnixId.Contains('@')) return new("Use your Square Enix ID here, not your email address.", AccountField.SquareEnixId);

@@ -545,16 +545,18 @@ static void login_session(BYTE *b, char *id, char *pw)
     base_timer_end();
     base_log("login: session ready (notices and lists loaded) - game can boot\r\n");
 }
+/* polcore's encoder writes a 16th character over its own length byte, and the login goes out with a wrong password */
+static int login_password_fits(const char *pw) { return lstrlenA(pw) <= 15; }
+
 static void log_in(HMODULE pc)
 {
     char id[LOGIN_ID_SIZE] = {0}, pw[LOGIN_PW_SIZE] = {0}, m[24];
     login_prestart_wait();
     g_lean = base_getenv_set(ENV_LEAN);
     cred_read_details(ENV_CRED_POL, "POL", id, sizeof id, pw, sizeof pw);
-    /* POL's own password box stops at 16, and polcore's copy of the encoded one has no room for more */
-    if (lstrlenA(pw) > 16) {
+    if (!login_password_fits(pw)) {
         SecureZeroMemory(pw, sizeof pw);
-        base_log("login: PlayOnline password longer than 16 characters - exiting, the game wasn't started\r\n");
+        base_log("login: PlayOnline password longer than 15 characters - exiting, the game wasn't started\r\n");
         base_end_pol(DETAILS_UNREADABLE_EXIT);
     }
     base_log(LOG_REAL_AUTH ", PlayOnline ID='%s'\r\n", cred_mask_id(id, m));
