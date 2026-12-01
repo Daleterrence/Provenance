@@ -63,6 +63,11 @@ static void chat_room_send_state(const char *state)
 }
 
 #define CR_NOTHING_TO_LEAVE (-0x7e01)
+#define CR_CHECK_OUT_INTS (1 + 0x16)
+
+/* polcore turns some commands down itself and hands the numeric back positive, the server's come back as -0x1001 - n */
+static int chat_command_result(int r) { return r == 401 || r == 403 ? -0x1001 - r : r; }
+
 static int chat_room_part(BYTE *b)
 {
     int s = chat_frame_session(b), r;
@@ -506,8 +511,8 @@ static void chat_room_in_room_pump(BYTE *b, int ctl)
         return;
     }
     if (g_s.cr_wait == CRW_CMD || g_s.cr_wait == CRW_MSG) {
-        int out[1 + 0x14] = {0};
-        r = g_s.cr_wait == CRW_MSG ? pc_chat_message_check(b, s, out) : pc_chat_command_check(b, s);
+        int out[CR_CHECK_OUT_INTS] = {0};
+        r = g_s.cr_wait == CRW_MSG ? pc_chat_message_check(b, s, out) : chat_command_result(pc_chat_command_check(b, s));
         if (r == 0 && GetTickCount64() - g_cr_sent_at < CR_WAIT_MS) return;
         if (r == 0) {
             pc_chat_command_forget(b, s);
