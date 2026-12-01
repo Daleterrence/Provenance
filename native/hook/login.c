@@ -583,8 +583,8 @@ static void login_set_cwd_ffxi(void)
     HKEY k;
     char path[MAX_PATH] = "", cur[MAX_PATH] = "", sub[64];
     DWORD n = sizeof path - 1, t = 0;
-    wsprintfA(sub, "SOFTWARE\\WOW6432Node\\%s\\InstallFolder", viewer_pol_hive());
-    if (RegOpenKeyExA(HKEY_LOCAL_MACHINE, sub, 0, KEY_READ, &k) != 0) {
+    wsprintfA(sub, "SOFTWARE\\%s\\InstallFolder", viewer_pol_hive());
+    if (RegOpenKeyExA(HKEY_LOCAL_MACHINE, sub, 0, KEY_READ | KEY_WOW64_32KEY, &k) != 0) {
         base_log("pol_hook: InstallFolder key open failed\r\n");
         return;
     }
