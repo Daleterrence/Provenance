@@ -84,6 +84,14 @@ static ULONGLONG redirector_left(ULONGLONG until)
     return now < until ? until - now : 0;
 }
 
+static int redirector_one_line(const BYTE *p, int n)
+{
+    int i;
+    if (n < 2 || p[n - 2] != '\r' || p[n - 1] != '\n') return 0;
+    for (i = 0; i < n - 1; i++) if (p[i] == '\n') return 0;
+    return 1;
+}
+
 static int redirector_ask(const char *host, unsigned short port, DWORD timeout_ms, BYTE *out, int cap)
 {
     struct sockaddr_in sa, peer;
@@ -112,7 +120,7 @@ static int redirector_ask(const char *host, unsigned short port, DWORD timeout_m
         n += got;
     }
     g_ws.closesocket(s);
-    return n > 0 ? n : -1;
+    return redirector_one_line(out, n) ? n : -1;
 fail:
     g_ws.closesocket(s);
     return -1;
