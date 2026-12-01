@@ -31,7 +31,7 @@ static void handles_switch_start(BYTE *b)
     if (t < 0) { handles_done(requests_failed(t)); return; }
     g_s.handle_job = t;
 }
-/* polcore links into the first free slot of 8, not where it was, so it's put back by hand (Content IDs polcore.dll 0x104533e8, handles 0x1045b520 in 1.18.15f) */
+/* polcore links into the first free slot of 8, not where it was, so it's put back by hand (Content IDs polcore.dll 0x104533e0, handles 0x1045b520 in 1.18.15f) */
 static void handles_place(BYTE *b, int idx, int slot, int pos)
 {
     BYTE *hs = pc_handle_record(b, slot)->chars;
