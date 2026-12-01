@@ -35,7 +35,7 @@ static void handle_list_done(BYTE *b, int r)
         handles_done("failed:reloaded");
     } else if (r == 1 && (g_s.handle_op == HOP_CREATE ? there && handle_hid(&h) : !there)) {
         handles_done("saved");
-    } else if (r == HANDLE_LIST_STALE && g_s.handle_op == HOP_CREATE) {
+    } else if (r == HANDLE_REFUSED && g_s.handle_op == HOP_CREATE) {
         handle_create_release(b);
         handles_done(requests_failed(r));
     } else {

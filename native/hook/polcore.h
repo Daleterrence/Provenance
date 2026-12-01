@@ -1,4 +1,4 @@
-/* layouts are 1.18.15e's, shared by US, EU and JP */
+/* layouts checked on 1.18.15f, shared by US, EU and JP */
 #ifndef POLCORE_H
 #define POLCORE_H
 #include <stddef.h>
@@ -131,7 +131,7 @@ static int pc_has(BYTE *b, unsigned off) { return pc_slot(b, off) != NULL; }
 #define NO_SLOT (-0x100)
 #define MAIL_SUSPENDED (-0x153a)
 #define NO_CHAT_LINK (-0x41f)
-#define HANDLE_LIST_STALE (-0x105)
+#define HANDLE_REFUSED (-0x105)
 #define NOTHING_FOUND (-0x14cc)
 #define ALREADY_LISTED (-0x1c13)
 #define FRIEND_LIST_FULL (-7188)
@@ -205,7 +205,7 @@ PC_SVC0(int, pc_bad_password_flag, SV_BAD_PASSWORD_FLAG)
 PC_SVC1_V(void, pc_sign_out_prepare, SV_SIGN_OUT_PREPARE, int, what)
 #define SV_SIGN_OUT        0xcc4
 PC_SVC0(int, pc_sign_out, SV_SIGN_OUT)
-#define SV_MESSAGE_NOTICES         0x1020   /* MESSAGE_NOTICES, without it polcore marks every message as lost */
+#define SV_MESSAGE_NOTICES         0x1020   /* MESSAGE_NOTICES, without it every push only sets the new-mail flag and reaches no handler */
 PC_SVC1(int, pc_message_notices, SV_MESSAGE_NOTICES, int, on)
 #define SV_OPTION_LOAD_START 0xe2c
 PC_SVC0(int, pc_option_load_start, SV_OPTION_LOAD_START)
@@ -517,7 +517,7 @@ static int handle_get(BYTE *b, int slot, pol_handle *h)
 #define POLCORE_LINK_SIZE         0x3a00
 #define POLCORE_LINK_LAST_SEND    0x39d4
 #define POLCORE_LINK_STEP         0x208
-#define POLCORE_LINK_CONNECTED    5         /* 1 to 4 are still making the connection, a refused one goes back to 3 */
+#define POLCORE_LINK_CONNECTED    5         /* 1 to 4 are still making the connection, one that fails with address in use goes back to 3 */
 #define POLCORE_STATUS_STRIDE     0x338
 #define STAMP_FRIENDS 0
 #define STAMP_HANDLE_LIST 1

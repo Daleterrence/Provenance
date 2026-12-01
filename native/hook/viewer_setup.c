@@ -23,7 +23,7 @@ static const struct pol_region *viewer_region(void)
 static HMODULE viewer_polcore_module(void) { return GetModuleHandleA(viewer_region()->polcore); }
 static const char *viewer_pol_hive(void) { return viewer_region()->hive; }
 
-/* app.dll 0x102afa80's EU answer when Settings has no Language: German 4, French 3, anything else 2 */
+/* app.dll 0x102afa80's (1.18.15e) EU answer when Settings has no Language: German 4, French 3, anything else 2 */
 static DWORD viewer_eu_lang(LANGID id)
 {
     switch (id) {

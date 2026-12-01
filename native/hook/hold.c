@@ -3,7 +3,7 @@ static int hold_db_free(void)
     return GetTickCount64() - g_s.db_last >= 3000 && !(requests_busy() & JB_DB);
 }
 
-/* the status load hands back the server's handle, else the first in use (app.dll 0x10028a76). POL_HANDLE goes before that for a lean session */
+/* the status load hands back the server's handle, else the first in use (app.dll 0x10028a76 in 1.18.15e). POL_HANDLE goes before that for a lean session */
 static int hold_login_handle(BYTE *b, const char **why)
 {
     pol_handle rec;
@@ -365,7 +365,7 @@ static void hold_run(BYTE *b)
         login_groups_pump(b, spath);
         if (g_s.status_job < 0 && g_s.status_want >= 0)
             login_status_start(b, g_my_slot, g_s.status_want, g_s.status_loc);
-        /* the new-mail flag (svc 0x1460, set by a push), cleared with 0x1464(0) like the viewer (app.dll 0x1019fef3) */
+        /* the new-mail flag (svc 0x1460, set by a push), cleared with 0x1464(0) like the viewer (app.dll 0x1019fef3 in 1.18.15e) */
         if (!g_lean && pc_has(b, SV_NEW_MAIL_FLAG) && pc_new_mail_flag(b)) {
             pc_set_new_mail_flag(b, 0);
             base_log("messages: new messages flag set - listing the inbox\r\n");

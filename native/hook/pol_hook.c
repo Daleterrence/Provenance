@@ -58,7 +58,7 @@ NORETURN static void pol_hook_game_over(UINT code)
 
 static int g_game_started;
 /* first thing after GameStart returns, ok or not. On a failed one pol.exe would go on to pass the FFXiEntry it's just
-   released (NULL) to 0x00408620, which falls over on it :( */
+   released (NULL) to 0x00425b90, which falls over on it :( */
 static void __cdecl pol_hook_ffxi_returned(HRESULT hr)
 {
     if (!g_game_started) return;

@@ -222,7 +222,7 @@ static int my_profile_handle_rename(BYTE *b, int slot, const WCHAR *newName)
         r = pc_handles_save_check(b, g_hr.job);
         if (r == 0) return FS_PENDING;
         g_hr.job = -1;
-        if (r == HANDLE_LIST_STALE) { g_hr.err = r; g_hr.st = HR_RL_START; return FS_PENDING; }
+        if (r == HANDLE_REFUSED) { g_hr.err = r; g_hr.st = HR_RL_START; return FS_PENDING; }
         g_hr.st = HR_IDLE;
         if (r < 0) { my_profile_handle_restore(b); return r; }
         handle_get(b, g_hr.slot, &h);

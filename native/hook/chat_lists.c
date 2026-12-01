@@ -172,7 +172,7 @@ static int chat_list_db_load(BYTE *b, int rooms)
         const pfb_tab *t = chat_list_tab_of(g_cr_cpfb, 0);
         int lang = pc_viewer_language_or(b, 0), row = 0;
         for (int i = 0; i < t->n && g_cr_zone_n < CR_ZONES; i++) {
-            /* same rows the viewer skips (app.dll 0x100a12bd): 5-8, or 6-8 in Japanese */
+            /* same rows the viewer skips (app.dll 0x100a12bd in 1.18.15e): 5-8, or 6-8 in Japanese */
             if (chat_list_part_there(t, i, 0)) row++;
             if (!chat_list_part_there(t, i, 2)) continue;
             if (row < (lang == 0 ? 6 : 5) || row > 8) g_cr_zone[g_cr_zone_n++].code = (WORD)t->e[i].code;

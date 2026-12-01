@@ -64,7 +64,7 @@ static void snapshot_friends(BYTE *b, jw *w, const pol_friend *rows, const pol_f
         char combuf[0x33 * 3 + 1] = {0};
         DWORD cs, cl, chi;
         if (IsBadReadPtr(a, sizeof *a) || IsBadReadPtr(bn, sizeof *bn)) break;
-        if (!pc_friend_valid(a)) continue;   /* polcore.dll 0x10024d30 */
+        if (!pc_friend_valid(a)) continue;   /* polcore.dll 0x10024d30 in 1.18.15e */
         memcpy(fw, bn->comment, 0x32 * sizeof(WCHAR));
         WideCharToMultiByte(CP_UTF8, 0, fw, -1, combuf, (int)sizeof combuf - 1, NULL, NULL);
         peers_friend_key(b, a, sk);

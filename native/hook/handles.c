@@ -31,7 +31,7 @@ static void handles_switch_start(BYTE *b)
     if (t < 0) { handles_done(requests_failed(t)); return; }
     g_s.handle_job = t;
 }
-/* polcore links into the first free slot of 8, not where it was, so it's put back by hand (Content IDs polcore.dll 0x10403080, handles 0x10405800) */
+/* polcore links into the first free slot of 8, not where it was, so it's put back by hand (Content IDs polcore.dll 0x104533e8, handles 0x1045b520 in 1.18.15f) */
 static void handles_place(BYTE *b, int idx, int slot, int pos)
 {
     BYTE *hs = pc_handle_record(b, slot)->chars;
@@ -41,7 +41,7 @@ static void handles_place(BYTE *b, int idx, int slot, int pos)
         !(hs[now] & 1) || ((hs[now] >> 1) & 0x3f) != idx)
         return;
     hs[pos] = hs[now];
-    hs[now] &= 0xfe;   /* what polcore's own unlink leaves (polcore.dll 0x10022d00) */
+    hs[now] &= 0xfe;   /* what polcore's own unlink leaves (polcore.dll 0x10022d00 in 1.18.15e) */
     *f = (*f & ~(7u << 22)) | (DWORD)pos << 22;
 }
 static void handles_undo(BYTE *b)
@@ -55,7 +55,7 @@ static void handles_undo(BYTE *b)
         handle_edit_undo(b);
     }
 }
-/* the put only goes when polcore's stamps say the server's list isn't newer, else it quietly loads instead and still says 1 (polcore.dll 0x10023350) */
+/* the put only goes when polcore's stamps say the server's list isn't newer, else it quietly loads instead and still says 1 (polcore.dll 0x10023350 in 1.18.15e) */
 static void handles_put_start(BYTE *b)
 {
     int reload = pc_links_server_newer(b);
@@ -103,7 +103,7 @@ static void handles_switched(BYTE *b)
 
 static int handles_writes_asked(void) { return requests_listed(RQ_ASKED); }
 
-/* app.dll 0x100235d5 */
+/* app.dll 0x100235d5 in 1.18.15e */
 static void handles_linkall(BYTE *b, int slot, const pol_handle *h, char *ix, char *ck, char *p)
 {
     char k[17];
