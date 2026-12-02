@@ -135,7 +135,7 @@ static int pc_has(BYTE *b, unsigned off) { return pc_slot(b, off) != NULL; }
 #define FRIEND_LIST_FULL (-7188)
 #define ACCOUNT_REFUSED_TOP (-0x1450)      /* a load answered in this range turns the account away (suspended, IP restricted, password changed...) */
 #define ACCOUNT_REFUSED_BOTTOM (-0x154f)
-#define JOB_TIMEOUT_MS 120000        /* polcore's own gives up at 100s */
+#define JOB_TIMEOUT_MS 120000
 
 #define SJIS_GETA 0x81ac
 #define WIDE_GETA 0x3013

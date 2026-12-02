@@ -104,7 +104,7 @@ public sealed partial class PolSession : IDisposable
     internal Action<string, CancellationToken> FindBuild { get; init; } = SignedBuilds.FetchIfUnknown;
     internal Action ScreenSaverBack { get; init; } = ScreenSaver.PutBack;
     internal Func<DateTime> Now { get; init; } = () => DateTime.UtcNow;
-    // polcore fails a list load or a login step at 100s by itself, apart from state 23, which it sits in for 400s
+    // the hook only logs when the login moves on, so this is how long one step can stay quiet
     internal TimeSpan StallLimit { get; init; } = TimeSpan.FromSeconds(260);
     internal WindowerStart Windower { get; }
     internal ThirdPartyHookTracker HookTracker { get; } = new();
