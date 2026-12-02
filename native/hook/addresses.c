@@ -115,13 +115,6 @@ static struct hook_addr g_addr[ADDRESS_COUNT] = {
     [AT_CON_IDLE] = { .name = "POLCON_IDLE", .module = IN_POLCORE, .code = IS_CODE, .required = REQUIRED,
         .usual = 0x40520, .sig_at = 0x40520, .operand = ADDR_MATCH,
         .sig = "51 57 33 ff a1 ?? ?? ?? ?? 3b c7 75 08 b8 01 00 00 00 5f 59 c3" },
-    [AT_ENCODE_POLID] = { .name = "ENCODE_POLID", .module = IN_POLCORE, .code = IS_CODE, .required = REQUIRED,
-        .usual = 0x41f30, .sig_at = 0x41f10, .operand = ADDR_MATCH,
-        .sig = "56 8b 74 24 08 57 b9 10 00 00 00 bf ?? ?? ?? ?? f3 a5 66 a5 5f 5e c3 90 90 90 90 90 90 90 90 90 "
-            "8b 44 24 08 8b 4c 24 04 6a 08 50 51 e8 ?? ?? ?? ?? 83 c4 0c c3" },
-    [AT_ENCODED_POLID] = { .name = "encoded POL ID", .module = IN_POLCORE, .code = IS_DATA, .required = REQUIRED,
-        .usual = 0xed850, .sig_at = 0x41e58, .operand = 9,
-        .sig = "8b 74 24 14 56 52 8b 06 a3 ?? ?? ?? ?? 8b 4e 04" },
     [AT_AUTH_STATE] = { .name = "auth state", .module = IN_POLCORE, .code = IS_DATA, .required = REQUIRED,
         .usual = 0xed9d8, .sig_at = 0x3fc7f, .operand = 2,
         .sig = "c7 05 ?? ?? ?? ?? 14 00 00 00 8d 44 24 44" },

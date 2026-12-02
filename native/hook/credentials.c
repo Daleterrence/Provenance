@@ -110,14 +110,20 @@ static void seed_account_login(BYTE *b)
     const WCHAR *totp = cred_target(ENV_CRED_OTP, obuf, 256);
     orc = totp ? cred_read(totp, NULL, 0, otp, sizeof otp) : PC_NOT_FOUND;
     if (orc != PC_NOT_FOUND) cred_consume(totp, "OTP");
-    if (orc != PC_OK && orc != PC_NOT_FOUND)
+    if (orc != PC_OK && orc != PC_NOT_FOUND && orc != PC_TOO_LONG)
         base_log("login: Credential Manager entry '%ls' %s - no one-time password\r\n", totp, cred_why(orc));
-    if (orc == PC_OK) {
-        int ok = lstrlenA(otp) == 6;
+    if (orc == PC_OK || orc == PC_TOO_LONG) {
+        int ok = orc == PC_OK && lstrlenA(otp) == 6;
         for (int k = 0; ok && k < 6; k++)
             if (otp[k] < '0' || otp[k] > '9') ok = 0;
         if (ok) mode = 2;
-        else { base_log("login: one-time password malformed (needs 6 digits) - ignoring\r\n"); otp[0] = 0; }
+        else {
+            SecureZeroMemory(otp, sizeof otp);
+            SecureZeroMemory(secret, sizeof secret);
+            SecureZeroMemory(seid, sizeof seid);
+            base_log("login: one-time password malformed (needs 6 digits) - exiting, the game wasn't started\r\n");
+            base_end_pol(DETAILS_UNREADABLE_EXIT);
+        }
     }
     pc_set_sea_secret(b, mode, seid, secret, mode == 2 ? otp : NULL);
     SecureZeroMemory(otp, sizeof otp);

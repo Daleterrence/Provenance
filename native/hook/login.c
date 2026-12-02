@@ -481,7 +481,7 @@ static void login_session(BYTE *b, char *id, char *pw)
     char what[48];
     static unsigned char zero[0x400];
     struct { int kind; void *dialup[5]; } conn = { 1, { zero, zero, zero, zero, zero } };
-    unsigned char encpw[0x12], hostbuf[0x42];
+    unsigned char encpw[0x12], hostbuf[0x42], encid[8];
     struct pending_load all[5] = {
         { "status",     pc_status_load, pc_status_check, 0, 0 },
         { "friends",    pc_friends_load, pc_friends_check, 0, 0 },
@@ -499,14 +499,17 @@ static void login_session(BYTE *b, char *id, char *pw)
     base_log("login: inet init -> %d\r\n", r);
     r = pc_con_open(b, CON_TYPE, &conn);
     base_log("login: POLCON_OPEN(%d) -> %d\r\n", CON_TYPE, r);
+    /* POLCON_OPEN rewrites the password buffer from its connection record, so the credentials go in after it */
     pc_encode_password(b, encpw, pw);
     SecureZeroMemory(pw, LOGIN_PW_SIZE);
-    pc_set_password(b, encpw, 0);
+    pc_set_password(b, encpw, 1);
     SecureZeroMemory(encpw, sizeof encpw);
     pc_encode_host(b, hostbuf, "ci000.pol.com");
     pc_set_polcom_host(b, hostbuf);
-    pc_encode_polid(b, id);
+    pc_encode_polid(b, encid, id);
     SecureZeroMemory(id, LOGIN_ID_SIZE);
+    pc_set_polid(b, encid);
+    SecureZeroMemory(encid, sizeof encid);
     seed_account_login(b);
     *pc_auth_error(b) = AUTH_NO_ERROR;
     if (*pc_auth_state(b) == 0)

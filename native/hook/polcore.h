@@ -26,8 +26,6 @@ enum hook_address {
     AT_CON_OPEN,
     AT_CON_STEP,
     AT_CON_IDLE,
-    AT_ENCODE_POLID,
-    AT_ENCODED_POLID,
     AT_AUTH_STATE,          /* unsigned, the login state machine: 0x12 to start it, 30 once I'm in */
     AT_AUTH_REASON,
     AT_AUTH_RESULT,
@@ -188,10 +186,14 @@ PC_SVC0(int, pc_clear_error, SV_CLEAR_ERROR)
 PC_SVC0(unsigned char, pc_notice_status, SV_NOTICE_STATUS)
 #define SV_NOTICE_DAYS             0xd24   /* days left on a LM-02 notice */
 PC_SVC0(unsigned char, pc_notice_days, SV_NOTICE_DAYS)
+#define SV_SET_POLID               0xd4c
+PC_SVC1_V(void, pc_set_polid, SV_SET_POLID, const void *, encoded)
 #define SV_SET_PASSWORD            0xd50
 PC_SVC2(int, pc_set_password, SV_SET_PASSWORD, void *, encoded, unsigned, mode)
 #define SV_SET_POLCOM_HOST 0xd54
 PC_SVC1(int, pc_set_polcom_host, SV_SET_POLCOM_HOST, void *, encoded)
+#define SV_ENCODE_POLID    0xd58
+PC_SVC2_V(void, pc_encode_polid, SV_ENCODE_POLID, void *, out, const char *, id)
 #define SV_ENCODE_PASSWORD 0xd60
 PC_SVC2(int, pc_encode_password, SV_ENCODE_PASSWORD, void *, out, const char *, pw)
 #define SV_ENCODE_HOST     0xd90
@@ -599,10 +601,6 @@ static void pc_sha1_final(BYTE *b, void *out, void *ctx) { ((void (__cdecl *)(vo
 static int pc_set_sea_secret(BYTE *b, int mode, const char *id, const void *secret, const void *otp)
 {
     return ((int (__cdecl *)(int, const char *, const void *, const void *))pc_addr_of(b, AT_SET_SEA_SECRET))(mode, id, secret, otp);
-}
-static void pc_encode_polid(BYTE *b, const char *id)
-{
-    ((void (__cdecl *)(void *, const char *))pc_addr_of(b, AT_ENCODE_POLID))(pc_addr_of(b, AT_ENCODED_POLID), id);
 }
 static int pc_session_init(BYTE *b) { return ((int (__cdecl *)(void))pc_addr_of(b, AT_SESSION_INIT))(); }
 static int pc_inet_init(BYTE *b) { return ((int (__cdecl *)(void))pc_addr_of(b, AT_INET_INIT))(); }
