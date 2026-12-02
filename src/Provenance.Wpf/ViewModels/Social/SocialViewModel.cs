@@ -762,8 +762,8 @@ public partial class SocialViewModel : ObservableObject, ISocialSession
         var notice = PolAccountNotices.For(snap.Notice, region, snap.NoticeDays);
         AccountBlock = PolAccountNotices.PlayBlockedReason(snap);
         ShowPlayBlock();
-        AccountNotice = snap.BadPassword ? PolAccountNotices.BadPassword
-                      : notice is { Blocks: false } ? $"{notice.Text} ({notice.Code})" : null;
+        AccountNotice = notice is { Blocks: false } ? $"{notice.Text} ({notice.Code})"
+                      : snap.BadPassword ? PolAccountNotices.BadPassword : null;
         MyComment = snap.MyComment;
         static string BlockedId(PolBlocked x) => $"{x.Index}/{x.Key}/{x.Name}";
         if (!Blocked.Select(BlockedId).SequenceEqual(snap.Blocked.Select(BlockedId)))
