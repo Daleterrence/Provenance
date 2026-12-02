@@ -219,60 +219,74 @@ static int login_wait_handle_name(BYTE *b, char *name, int cap)
     base_log("login: no handle name within 10 minutes\r\n");
     return -3;
 }
+static int g_boot_slot;
+static int login_boot_status(BYTE *b) { return pc_change_my_status(b, g_boot_slot, -2, 1, -2, 0, -2); }
 /* a new account has no handle and FFXI's world login dies with POL-0001. Handles are permanent and public, so only the
-   typed name's used */
+   typed name's used, and a refused one gets another go like the viewer gives it */
 static int login_handle_bootstrap(BYTE *b)
 {
     static const char *const why[] = { "creation cancelled", "no launcher target", "no answer within 10 minutes" };
-    struct pending_load fresh = { "handles (pre-claim)", pc_handles_load, pc_handles_check, 0, 0 };
-    struct pending_load put = { "handle save", pc_handles_save, pc_handles_save_check, 0, 0, 1 };
-    char name[32] = {0};
+    char name[32];
     WCHAR wname[32];
     BYTE id[16];
-    int n, w, idx, ng;
+    int n, w, ng, reload;
     n = login_count_handles(b);
     base_log("login: PlayOnline handles on the account: %d\r\n", n);
     if (n > 0) return 0;
-    w = login_wait_handle_name(b, name, sizeof name);
-    if (w < 0) {
-        base_log("login: " LOG_NO_HANDLE " - this account needs a PlayOnline handle before the game "
-           "can log in (%s)\r\n", w >= -3 ? why[-w - 1] : "unknown");
-        return NO_HANDLE_EXIT;
+    for (;;) {
+        struct pending_load put[2] = {
+            { "handle status", login_boot_status, pc_change_my_status_check, 0, 0, 1 },
+            { "handle save", pc_handles_save, pc_handles_save_check, 0, 0, 1 }
+        };
+        ZeroMemory(name, sizeof name);
+        w = login_wait_handle_name(b, name, sizeof name);
+        if (w < 0) {
+            base_log("login: " LOG_NO_HANDLE " - this account needs a PlayOnline handle before the game "
+               "can log in (%s)\r\n", w >= -3 ? why[-w - 1] : "unknown");
+            return NO_HANDLE_EXIT;
+        }
+        if (!peers_ascii_name_ok(name)) {
+            base_log("login: " LOG_HANDLE_REJECTED " locally (1-15 characters, not all spaces)\r\n");
+            continue;
+        }
+        MultiByteToWideChar(CP_ACP, 0, name, -1, wname, 32);
+        ng = my_profile_handle_ngword(b, wname);
+        if (ng < 0) {
+            base_log("login: " LOG_HANDLE_REJECTED " (the PlayOnline Viewer's word list could not be read)\r\n");
+            return HANDLE_REFUSED_EXIT;
+        }
+        if (ng > 0) {
+            base_log("login: " LOG_HANDLE_REJECTED " (the PlayOnline Viewer's word list)\r\n");
+            continue;
+        }
+        ZeroMemory(id, sizeof id);
+        pc_wide_to_sjis(b, (char *)id, wname, SJIS_GETA);
+        g_boot_slot = pc_claim_handle(b, -1, 1, id);
+        if (g_boot_slot < 0) {
+            base_log("login: " LOG_HANDLE_CLAIM_FAILED " %d (0x%08x)\r\n", g_boot_slot, (unsigned)g_boot_slot);
+            continue;
+        }
+        /* polcore's save turns into a load when the server's list is newer, which wipes the claim */
+        reload = pc_handle_list_server_newer(b);
+        login_run_loads(b, put, 2);
+        if (put[1].res == 1 && reload) {
+            base_log("login: " LOG_HANDLE_SAVE_FAILED " - the server's handle list was newer and came back instead\r\n");
+            if (login_count_handles(b) > 0) return 0;
+            continue;
+        }
+        if (put[1].res != 1) {
+            base_log("login: " LOG_HANDLE_SAVE_FAILED " %d - releasing slot %d\r\n", put[1].res, g_boot_slot);
+            pc_release_handle(b, g_boot_slot);
+            continue;
+        }
+        n = login_count_handles(b);
+        if (n < 1) {
+            base_log("login: handle save reported ok but the handle list is still empty\r\n");
+            return HANDLE_REFUSED_EXIT;
+        }
+        base_log("login: PlayOnline handle created '%s' (slot %d), handles now %d\r\n", name, g_boot_slot, n);
+        return 0;
     }
-    if (!peers_ascii_name_ok(name)) {
-        base_log("login: " LOG_HANDLE_REJECTED " locally (1-15 characters, not all spaces)\r\n");
-        return HANDLE_REFUSED_EXIT;
-    }
-    login_run_loads(b, &fresh, 1);
-    if (fresh.res != 1) return HANDLE_REFUSED_EXIT;
-    MultiByteToWideChar(CP_ACP, 0, name, -1, wname, 32);
-    ng = my_profile_handle_ngword(b, wname);
-    if (ng != 0) {
-        base_log(ng > 0 ? "login: " LOG_HANDLE_REJECTED " (the PlayOnline Viewer's word list)\r\n"
-                  : "login: " LOG_HANDLE_REJECTED " (the PlayOnline Viewer's word list could not be read)\r\n");
-        return HANDLE_REFUSED_EXIT;
-    }
-    ZeroMemory(id, sizeof id);
-    pc_wide_to_sjis(b, (char *)id, wname, SJIS_GETA);
-    idx = pc_claim_handle(b, -1, 1, id);
-    if (idx < 0) {
-        base_log("login: " LOG_HANDLE_CLAIM_FAILED " %d (0x%08x)\r\n", idx, (unsigned)idx);
-        return HANDLE_REFUSED_EXIT;
-    }
-    pc_select_handle(b, idx);
-    login_run_loads(b, &put, 1);
-    if (put.res != 1) {
-        base_log("login: " LOG_HANDLE_SAVE_FAILED " %d - releasing slot %d\r\n", put.res, idx);
-        pc_release_handle(b, idx);
-        return HANDLE_REFUSED_EXIT;
-    }
-    n = login_count_handles(b);
-    if (n < 1) {
-        base_log("login: handle save reported ok but the handle list is still empty\r\n");
-        return HANDLE_REFUSED_EXIT;
-    }
-    base_log("login: PlayOnline handle created '%s' (slot %d), handles now %d\r\n", name, idx, n);
-    return 0;
 }
 
 static HANDLE login_go_watch(void)

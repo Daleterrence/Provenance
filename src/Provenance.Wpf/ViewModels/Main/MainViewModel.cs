@@ -1054,11 +1054,11 @@ public partial class MainViewModel : ObservableObject
         return true;
     }
 
-    private string? PromptHandleName() =>
+    private string? PromptHandleName(string? problem) =>
         _ui.Run(() =>
         {
             Lean.HandleAsked();
-            var name = _dialogs.Ask("Create PlayOnline handle",
+            var name = _dialogs.Ask("Create PlayOnline handle", (problem is null ? "" : problem + "\n\n") +
                 "This PlayOnline account doesn't have a handle yet, and FINAL FANTASY XI needs one to log in.\n\n" +
                 "A handle is your name on PlayOnline, and other players can see it. You can rename it later.\n\n" +
                 "Enter 1 to 15 English letters, numbers or symbols:",

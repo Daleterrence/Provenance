@@ -21,7 +21,7 @@ public sealed record ClaimResult(string? Otp, string? InUse, bool OtpCancelled)
 }
 
 public sealed record LaunchLogin(Account Account, PolAccount Pol, SquareEnixAccount SquareEnix, string Otp, int HomeSlot, bool Lean,
-                                 string? ThirdPartyHookProfile, IProgress<LaunchProgress>? Progress, Func<string?>? AskHandleName,
+                                 string? ThirdPartyHookProfile, IProgress<LaunchProgress>? Progress, Func<string?, string?>? AskHandleName,
                                  Func<bool>? BeforePol = null, bool Plain = false, ThirdPartyHook? Platform = null,
                                  string? Character = null, string? World = null)
 {

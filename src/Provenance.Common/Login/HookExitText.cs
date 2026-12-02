@@ -38,8 +38,12 @@ public static class HookExitText
         HookExit.Refused => (LoginCodes.AuthFailed, RefusedText),
         HookExit.TurnedAway => (LoginCodes.AccountBlocked, TurnedAwayText),
         HookExit.ListLoadFailed => (LoginCodes.Unfinished, LoadFailedText("")),
+        HookExit.HandleRefused => (LoginCodes.HandleRejected, HandleRejectedText),
         _ => (LoginCodes.Unfinished, ClosedBeforeLogInText),
     };
+
+    private const string HandleRejectedText = "PlayOnline didn't accept that handle name. Log in again to try a different one.";
+    public const string HandleTryAnotherText = "Cannot register selected handle. Please try another.";
 
     private const string TurnedAwayText = "PlayOnline turned this account away. Log in with the PlayOnline Viewer to see why.";
 
@@ -65,7 +69,6 @@ public static class HookExitText
         AccountBlocked blocked => (LoginCodes.AccountBlocked, PolAccountNotices.Blocked(blocked.Notice, region, viewerLanguage)),
         ListLoadFailed failed => (LoginCodes.Unfinished, LoadFailedText(failed.List)),
         NoHandle => (LoginCodes.NoPolHandle, NoPolHandleText),
-        HandleRefused => (LoginCodes.HandleRejected, "PlayOnline didn't accept that handle name. Log in again to try a different one."),
         NoSession => (LoginCodes.Unfinished, UnfinishedText),
         _ => null,
     };

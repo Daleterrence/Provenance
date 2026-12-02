@@ -393,6 +393,7 @@ public sealed partial class PolSession : IDisposable
         using var wake = HookWake.Of(logPath, SocialSnapshotFiles.PathForPid(pid));
         var progressOf = new HookProgress(request.Options.Lean);
         var lastActivity = DateTime.UtcNow;
+        string? handleProblem = null;
         int? Ending(HookEvent? e)
         {
             if (e is ViewerStarted { Language: { } lang }) _viewerLanguage = lang;
@@ -407,9 +408,11 @@ public sealed partial class PolSession : IDisposable
                 var e = HookLog.Parse(line);
                 if (progressOf.Step(e) is { } step) progress?.Report(step);
                 if (Ending(e) is { } result) return result;
+                if (e is HandleRefused) { handleProblem = HookExitText.HandleTryAnotherText; continue; }
                 if (e is not HandleWanted) continue;
                 progress?.Report(new LaunchProgress("PlayOnline handle", "This account needs a PlayOnline handle."));
-                var name = request.AskHandleName?.Invoke();
+                var name = request.AskHandleName?.Invoke(handleProblem);
+                handleProblem = null;
                 Credentials.SaveHandle(name);
                 lastActivity = DateTime.UtcNow;
             }

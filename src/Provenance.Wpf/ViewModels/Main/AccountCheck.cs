@@ -70,7 +70,7 @@ internal sealed class AccountCheck(IDialogs dialogs, PolSession session, GameLau
         RunningChanged?.Invoke();
         try
         {
-            result = await launch.LogInAsync(new LaunchLogin(profile, pol, squareEnix, claim.Otp ?? "", 0, true, null, progress, () => null, Plain: true), ct);
+            result = await launch.LogInAsync(new LaunchLogin(profile, pol, squareEnix, claim.Otp ?? "", 0, true, null, progress, _ => null, Plain: true), ct);
             if (result.Code == 0) snap = _seen ?? (session.Pid is { } pid ? SocialSnapshotFiles.TryRead(pid) : null);
         }
         finally

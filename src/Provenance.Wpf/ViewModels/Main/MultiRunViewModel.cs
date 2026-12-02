@@ -20,7 +20,7 @@ namespace Provenance.Wpf.ViewModels.Main;
 internal sealed record MultiRunLinks(
     Action<SessionPhase> SetPhase,
     Func<bool> EnsureMemberAgreement,
-    Func<string?> PromptHandleName,
+    Func<string?, string?> PromptHandleName,
     Func<string?, Action<string>?, Task> BackUpGameSettings,
     Action<string> Notice);
 
@@ -338,10 +338,10 @@ public partial class MultiRunViewModel : ObservableObject, IMultiRunHost
             progressLog.Write(p);
             if (p.Kind == LaunchProgressKind.Failed) lastFailure = p.Detail;
         });
-        string? AskHandleName()
+        string? AskHandleName(string? problem)
         {
             Pause();
-            try { return _links.PromptHandleName(); }
+            try { return _links.PromptHandleName(problem); }
             finally { Kick(); }
         }
         RunSnapshot = null;

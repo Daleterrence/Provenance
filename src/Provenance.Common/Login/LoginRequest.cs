@@ -6,7 +6,7 @@ public sealed record LoginRequest(PolAccount Pol, SquareEnixAccount SquareEnix, 
 {
     public string? ProfileId { get; init; }
     public IProgress<LaunchProgress>? Progress { get; init; }
-    public Func<string?>? AskHandleName { get; init; }
+    public Func<string?, string?>? AskHandleName { get; init; }
     public Func<bool>? BeforePol { get; init; }
     public SessionOptions Options { get; init; } = new(false, null);
 
