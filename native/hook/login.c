@@ -92,17 +92,6 @@ static int login_stop_due(ULONGLONG *last)
 }
 
 struct pending_load { const char *name; int (*load)(BYTE *); int (*check)(BYTE *, int); int ticket, res, write; };
-/* LOAD_MY_STATUS's answer: +0 handle slot, +6 status + 1, at 0 polcore drops the slot */
-static void login_status_reply_log(BYTE *b, int t)
-{
-    BYTE *r = t >= 0 && t <= 3 ? pc_status_answer(b, t) : NULL;
-    if (!r || IsBadReadPtr(r, 8)) {
-        base_log(LOG_PROFILE "my status from the server: unreadable (current handle %d)\r\n", pc_current_handle_or(b, -1));
-        return;
-    }
-    base_log(LOG_PROFILE "my status from the server: handle %u, status byte %u (current handle %d, my status %d)\r\n",
-       r[0], r[6], pc_current_handle_or(b, -1), pc_my_status_or(b, -1));
-}
 #define LOADS_IN_FLIGHT 4
 /* the viewer steps the login and its jobs once a frame */
 #define LOGIN_FRAME_MS 16
@@ -130,7 +119,9 @@ static int login_loads_pass(BYTE *b, struct pending_load *items, int n, ULONGLON
         if (items[i].res == 0) { pending++; continue; }
         base_log(LOG_PROFILE "%s -> %d after %ums\r\n", items[i].name, items[i].res,
            (unsigned)(GetTickCount64() - started[i]));
-        if (items[i].load == pc_status_load && items[i].res == 1) login_status_reply_log(b, items[i].ticket);
+        if (items[i].load == pc_status_load && items[i].res == 1)
+            base_log(LOG_PROFILE "my status from the server: handle %d, status %d\r\n", pc_current_handle_or(b, -1),
+               pc_my_status_or(b, -1));
     }
     login_status_pump(b);
     return pending;

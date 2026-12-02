@@ -42,7 +42,6 @@ enum hook_address {
     AT_LOCAL_STAMPS,
     AT_CONTENT_IDS,
     AT_HANDLES,
-    AT_STATUS_ANSWERS,      /* a pointer for each job 0-3, POLCORE_STATUS_STRIDE apart: LOAD_MY_STATUS's answer */
     AT_GCHAT_LINE_HELD,
     AT_POLL_CALLBACK,
     AT_FX_COUNT_CALL,
@@ -516,7 +515,6 @@ static int handle_get(BYTE *b, int slot, pol_handle *h)
 #define POLCORE_LINK_COUNT        3
 #define POLCORE_LINK_SIZE         0x3a00
 #define POLCORE_LINK_LAST_SEND    0x39d4
-#define POLCORE_STATUS_STRIDE     0x338
 #define STAMP_FRIENDS 0
 #define STAMP_HANDLE_LIST 1
 #define STAMP_CONTENT_IDS 2
@@ -541,10 +539,6 @@ static DWORD *pc_link_last_send(BYTE *b, int link)
     return (DWORD *)(pc_addr_of(b, AT_LINKS) + link * POLCORE_LINK_SIZE + POLCORE_LINK_LAST_SEND);
 }
 static BYTE *pc_gchat_line_held(BYTE *b) { return pc_addr_of(b, AT_GCHAT_LINE_HELD); }
-static BYTE *pc_status_answer(BYTE *b, int job)
-{
-    return *(BYTE **)(pc_addr_of(b, AT_STATUS_ANSWERS) + job * POLCORE_STATUS_STRIDE);
-}
 static unsigned *pc_server_stamp(BYTE *b, int list) { return (unsigned *)pc_addr_of(b, AT_SERVER_STAMPS) + list; }
 static unsigned *pc_local_stamp(BYTE *b, int list) { return (unsigned *)pc_addr_of(b, AT_LOCAL_STAMPS) + list; }
 
