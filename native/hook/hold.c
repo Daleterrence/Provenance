@@ -220,7 +220,6 @@ static void hold_play_drain(BYTE *b, const char *spath, DWORD ms)
     if (g_s.edit_job >= 0) pc_cancel_job(b, g_s.edit_job);
     if (g_s.pic_want >= 0) my_profile_pic_cancel(b);
     if (g_s.grp_job >= 0) pc_cancel_job(b, g_s.grp_job);
-    login_groups_cancel(b);
     if (pc_has(b, SV_RESET_PUSH_CALLBACKS)) pc_reset_push_callbacks(b);
     /* the viewer always has notices on when a game starts, without them FFXI only sees new messages at its next lobby
        login. A local flag, nothing goes on the wire */
@@ -249,22 +248,11 @@ static void hold_sign_out(BYTE *b, const char *spath)
     base_end_pol(0);
 }
 
-/* viewer loads status then groups, same here */
-static void hold_go_full(BYTE *b, const char *spath)
+static void hold_go_full(BYTE *b)
 {
-    struct pending_load run[2] = {
-        { "status", pc_status_load, pc_status_check, 0, 0 },
-        { "groups", pc_groups_load, pc_groups_check, 0, 0 }
-    };
     if (!g_lean) return;
     base_log("hold: adding friends and messages to this session\r\n");
     if (pc_has(b, SV_MESSAGE_NOTICES)) pc_message_notices(b, 1);
-    login_loads(b, run, 2);
-    if (run[0].res != 1 || run[1].res != 1) {
-        DeleteFileA(spath);
-        message_store_drop();
-    }
-    login_loads_check(b, run, 2);
     g_lean = 0;
     hold_push_callbacks(b);
     hold_go_online(b, hold_handle_pick(b));
@@ -272,10 +260,10 @@ static void hold_go_full(BYTE *b, const char *spath)
     base_log("hold: friends and messages added\r\n");
     g_snap_dirty = 1;
 }
-static void hold_full_request(BYTE *b, const char *spath)
+static void hold_full_request(BYTE *b)
 {
     char line[8];
-    if (requests_take(REQ_FULL, line, sizeof line) >= 0) hold_go_full(b, spath);
+    if (requests_take(REQ_FULL, line, sizeof line) >= 0) hold_go_full(b);
 }
 
 /* read only: polcore stamps conn+0x39d4 on every send (on a quiet hold, the PONG to the ~125s PING).
@@ -332,7 +320,6 @@ static void hold_run(BYTE *b)
     g_in_hold = 1;
     hold_play_event_open();
     snapshot_social(b);
-    login_groups_go();
     for (;;) {
         ctl = hold_ctl_due(GetTickCount64(), &lastCtl, woke);
         /* a dropped session ends the hold, so Play never boots FFXI on a dead one */
@@ -362,7 +349,6 @@ static void hold_run(BYTE *b)
             login_account_blocked(b, "jail");
         }
         login_status_pump(b);
-        login_groups_pump(b, spath);
         if (g_s.status_job < 0 && g_s.status_want >= 0)
             login_status_start(b, g_my_slot, g_s.status_want, g_s.status_loc);
         /* the new-mail flag (svc 0x1460, set by a push), cleared with 0x1464(0) like the viewer (app.dll 0x1019fef3 in 1.18.15e) */
@@ -373,7 +359,7 @@ static void hold_run(BYTE *b)
         }
         if (ctl && !g_lean) hold_store_requests(b);
         if (!g_lean) mail_inbox_pump(b);
-        if (ctl) hold_full_request(b, spath);
+        if (ctl) hold_full_request(b);
         hold_turn(b, ctl);
         if (ctl && cred_play_signalled()) {
             if (!g_ffxi_service) {

@@ -361,11 +361,6 @@ static void login_ffxi_gate_read(BYTE *b)
     base_log("login: " LOG_CONTENT_IDS "%d valid, %d FFXI\r\n", any, ffxi);
 }
 
-static struct pending_load *login_set(struct pending_load *all, int *n)
-{
-    *n = g_lean ? 3 : 4;
-    return g_lean ? all + 1 : all;
-}
 static void login_loads(BYTE *b, struct pending_load *run, int n)
 {
     if (run[0].load != pc_status_load) {
@@ -396,37 +391,6 @@ static void login_loads_check(BYTE *b, struct pending_load *run, int n)
     }
 }
 
-enum { GROUPS_NONE, GROUPS_HELD, GROUPS_RUNNING };
-static int g_groups_state;
-static struct pending_load g_groups_load = { "groups", pc_groups_load, pc_groups_check, 0, 0 };
-static ULONGLONG g_groups_started;
-static void login_groups_go(void)
-{
-    if (g_groups_state != GROUPS_HELD) return;
-    g_groups_load.ticket = -1;
-    g_groups_load.res = 0;
-    g_groups_started = 0;
-    g_groups_state = GROUPS_RUNNING;
-}
-static void login_groups_pump(BYTE *b, const char *spath)
-{
-    if (g_groups_state != GROUPS_RUNNING) return;
-    if (login_loads_pass(b, &g_groups_load, 1, &g_groups_started)) return;
-    g_groups_state = GROUPS_NONE;
-    if (g_groups_load.res != 1) {
-        base_log(LOG_PROFILE "groups -> %d (FAILED)\r\n", g_groups_load.res);
-        DeleteFileA(spath);
-        message_store_drop();
-    }
-    login_loads_check(b, &g_groups_load, 1);
-    g_snap_dirty = 1;
-}
-static void login_groups_cancel(BYTE *b)
-{
-    if (g_groups_state == GROUPS_RUNNING && g_groups_started && g_groups_load.res == 0)
-        pc_cancel_job(b, g_groups_load.ticket);
-    g_groups_state = GROUPS_NONE;
-}
 static void login_auth_turn(BYTE *b)
 {
     pc_pump_once(b);
@@ -477,9 +441,8 @@ static void login_session(BYTE *b, char *id, char *pw)
         { "content_ids", pc_characters_load, pc_characters_check, 0, 0 },
         { "groups",     pc_groups_load, pc_groups_check, 0, 0 }
     };
-    struct pending_load *run;
     unsigned flags;
-    int r, rc, nrun, jail;
+    int r, rc, jail;
     base_timer_begin();
     pc_session_init(b);
     /* the connect helper returns -2071 without the inet flag */
@@ -503,26 +466,21 @@ static void login_session(BYTE *b, char *id, char *pw)
     if (*pc_auth_state(b) == 0)
         *pc_auth_state(b) = AUTH_START;
     login_auth_run(b);
-    login_notice_read(b);
     flags = *pc_login_flags(b);
     jail = pc_jailed_or(b, 0);
-    base_log("login: result flags %04x notice %u jail %d\r\n", flags, g_notice, jail);
+    base_log("login: result flags %04x jail %d\r\n", flags, jail);
     if (flags & 1) base_log("login: result flags %04x (bit 0 set, polcore carries on)\r\n", flags);
-    if (login_notice_blocks(g_notice)) {
-        wsprintfA(what, "LM-%02u", g_notice <= 252 ? g_notice - 220 : 1);
-        login_account_blocked(b, what);
-    }
     if (jail) login_account_blocked(b, "jail");
     login_home_pick(b);
     if (!g_lean)
         pc_message_notices(b, 1);
-    run = login_set(all, &nrun);
-    login_run_loads(b, run, nrun);
+    login_loads(b, all, 5);
     g_friends_loaded = all[1].res == 1;
-    login_loads_check(b, run, nrun);
-    if (!g_lean) {
-        g_groups_state = GROUPS_HELD;
-        base_log("login: groups load waits for the first snapshot\r\n");
+    login_loads_check(b, all, 5);
+    login_notice_read(b);
+    if (login_notice_blocks(g_notice)) {
+        wsprintfA(what, "LM-%02u", g_notice <= 252 ? g_notice - 220 : 1);
+        login_account_blocked(b, what);
     }
     login_ffxi_gate_read(b);
     rc = login_handle_bootstrap(b);
