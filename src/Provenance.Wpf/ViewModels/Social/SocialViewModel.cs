@@ -1134,8 +1134,7 @@ public partial class SocialViewModel : ObservableObject, ISocialSession
         "failed:bad name" => HookFailures.Friends.BadName,
         "failed:handle changing" => HookFailures.Friends.EditHandleChanging,
         "failed:reloaded" => HookFailures.Friends.EditReloaded,
-        "failed:-7187" => HookFailures.IgnoredAlready,
-        "failed:-7188" or "failed:-516" => HookFailures.Friends.IgnoreListFull,
+        _ when SocialRequests.PolLine(state) is { } line => line,
         _ => HookFailures.ChangeRejected(SocialRequests.FailReason(state)),
     };
 

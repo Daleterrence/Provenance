@@ -259,12 +259,12 @@ public sealed partial class SocialSearch : ObservableObject
             "failed:no such request" => HookFailures.Friends.NoSuchRequest,
             "failed:self" => HookFailures.Friends.OwnRequest,
             "failed:already ignored" => HookFailures.IgnoredAlready,
-            "failed:-7188" => HookFailures.FriendListFull,
             "failed:no such friend" => HookFailures.Friends.AnswerFriendGone,
             "failed:stopped" => HookFailures.Friends.AnswerStopped,
             "failed:hourly limit" => HookFailures.Friends.AnswerHourlyLimit,
             var s when s.StartsWith("failed:list", StringComparison.Ordinal) =>
                 HookFailures.Friends.AnswerListNotSaved,
+            var s when SocialRequests.PolLine(s) is { } line => line,
             var s => HookFailures.Friends.AnswerRejected(SocialRequests.FailReason(s)),
         });
     }
@@ -326,14 +326,13 @@ public sealed partial class SocialSearch : ObservableObject
                 "failed:ingame" => GameOffText.FriendList,
                 "failed:already a friend" => HookFailures.Friends.AlreadyFriend(_login.RequestName),
                 "failed:self" => HookFailures.Friends.RequestSelf,
-                "failed:-7181" => HookFailures.Friends.IgnoredFirst(_login.RequestName),
-                "failed:-7188" or "failed:-516" => HookFailures.FriendListFull,
                 "failed:no such result" => HookFailures.Friends.NoSuchResult,
                 "failed:no such friend" => HookFailures.Friends.FriendListChangedFor(_login.RequestName),
                 "failed:stopped" => HookFailures.Friends.RequestStopped,
                 "failed:hourly limit" => HookFailures.Friends.RequestHourlyLimit,
                 var s when s.StartsWith("failed:list", StringComparison.Ordinal) =>
                     HookFailures.Friends.RequestListNotSaved,
+                var s when SocialRequests.PolLine(s) is { } line => line,
                 var s => HookFailures.Friends.RequestRejected(SocialRequests.FailReason(s)),
             });
             return;

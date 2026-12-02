@@ -106,7 +106,6 @@ public static class HookFailures
         public const string BadName = "Use 1 to 15 English letters, numbers or symbols.";
         public const string EditHandleChanging = "Your handle was changing, so nothing was changed. Try again.";
         public const string EditReloaded = "PlayOnline had a newer friend list, so Provenance loaded it instead. Try again.";
-        public const string IgnoreListFull = "Your ignore list is full (100 people).";
         public const string AnswerHandleGone = "This handle does not exist anymore, so the friend request was not received.";
         public const string AnswerNoReply = "PlayOnline didn't reply, so it's not certain your answer got through. If the request's still open, it'll show again next time you log in.";
         public const string AnswerHandleChanging = "Your handle was changing, so your answer wasn't sent. Try again.";
@@ -140,7 +139,6 @@ public static class HookFailures
         public static string AnswerRejected(string reason) => $"PlayOnline didn't accept your answer ({reason}).";
         public static string SearchRejected(string reason) => $"PlayOnline couldn't run the search ({reason}).";
         public static string AlreadyFriend(string name) => $"{name} is already on your friend list.";
-        public static string IgnoredFirst(string name) => $"{name} is on your ignore list. Stop ignoring them first.";
         public static string FriendListChangedFor(string name) =>
             $"Your friend list changed before the request to {name} went, so it wasn't sent. Try again.";
         public static string RequestRejected(string reason) => $"PlayOnline didn't accept the request ({reason}).";
@@ -165,8 +163,6 @@ public static class HookFailures
         public const string AlreadyMember = "You're already in this group with another handle.";
         public const string Changed = "The group changed. Try again.";
         public const string FriendGone = "Your friend list changed, so the invitation wasn't sent. Try again.";
-        public const string NameInUse = "That group name is already in use.";
-        public const string NameRejected = "That group name can't be used.";
         public const string Stopped = "PlayOnline didn't take your recent messages, so invitations can't be sent or answered until you log in again.";
         public const string HourlyLimit = "You've sent 600 messages in the last hour. Try again later.";
     }
@@ -196,7 +192,6 @@ public static class HookFailures
         public const string MailTooLong = "The mail address is too long.";
         public const string BadName = "PlayOnline doesn't accept that handle name. Use English letters, numbers and symbols.";
         public const string BadWord = "That handle name has a word in it that PlayOnline doesn't allow. Choose a different name.";
-        public const string NameRejected = "The entered name could not be registered. Please register with a different name.";
         public const string NameNotKept = "PlayOnline didn't keep the new handle name. Try again later.";
         public const string MismatchHandle = "PlayOnline sent a profile that isn't this handle's, so nothing was changed.";
         public const string WriteFailed = "Provenance couldn't keep the profile PlayOnline sent. Try again.";

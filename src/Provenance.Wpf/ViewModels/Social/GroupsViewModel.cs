@@ -271,7 +271,7 @@ public sealed partial class GroupsViewModel : ObservableObject
             "failed:not a member" => HookFailures.Groups.OnlyInvited,
             "failed:already in group" => HookFailures.Groups.AlreadyIn,
             "failed:group full" => HookFailures.Groups.Full,
-            "failed:-7206" or "failed:-5315" => HookFailures.Groups.TooManyGroups,
+            "failed:-7206" => HookFailures.Groups.TooManyGroups,
             "failed:master cannot leave" => HookFailures.Groups.MasterCannotLeave,
             "failed:bad name" => HookFailures.Groups.NeedName,
             "failed:name too long" => HookFailures.Groups.NameTooLong,
@@ -280,10 +280,9 @@ public sealed partial class GroupsViewModel : ObservableObject
             "failed:no handle" when invite != null => HookFailures.Groups.HandleGone,
             "failed:no handle" => HookFailures.Groups.Changed,
             "failed:no such friend" => HookFailures.Groups.FriendGone,
-            "failed:-5316" => HookFailures.Groups.NameInUse,
-            "failed:-5428" or "failed:-261" => HookFailures.Groups.NameRejected,
             "failed:stopped" => HookFailures.Groups.Stopped,
             "failed:hourly limit" => HookFailures.Groups.HourlyLimit,
+            var s when SocialRequests.PolLine(s) is { } line => line,
             var s => HookFailures.ChangeRejected(SocialRequests.FailReason(s)),
         });
         if (left != null && _social.GroupChat.LeaveFailed(left, snap)) _social.EditNote.Fail(_social.EditNote.Text + " " + ChatClosedNote);

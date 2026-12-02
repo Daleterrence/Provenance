@@ -1,4 +1,6 @@
+using System.Globalization;
 using Provenance.Common.Hook;
+using Provenance.Common.Login;
 using Provenance.Common.PolFormat;
 
 namespace Provenance.Common.Social;
@@ -123,6 +125,11 @@ public static class SocialRequests
 
     public static string FailReason(string state) =>
         state.StartsWith("failed:", StringComparison.Ordinal) ? state[7..] : state;
+
+    public static string? PolLine(string state) =>
+        state.StartsWith("failed:-", StringComparison.Ordinal)
+        && int.TryParse(state[8..], NumberStyles.None, CultureInfo.InvariantCulture, out var code)
+        && PolErrors.Text(code) is { } text ? $"{text} (POL-{code:0000})" : null;
 
     public static bool LinkAll(int pid, string token, PolHandle active, IReadOnlyList<PolContentId> contents)
     {

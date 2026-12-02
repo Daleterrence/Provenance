@@ -584,7 +584,6 @@ public sealed partial class EditProfileViewModel : ObservableObject, IDisposable
         "failed:mail too long" => HookFailures.ProfileEditor.MailTooLong,
         "failed:bad name" => HookFailures.ProfileEditor.BadName,
         "failed:word" => HookFailures.ProfileEditor.BadWord,
-        "failed:-261" or "failed:-5429" => HookFailures.ProfileEditor.NameRejected,
         "failed:reloaded" => HookFailures.ProfileEditor.NameNotKept,
         "failed:busy" => HookFailures.Busy,
         "failed:unconfirmed" => HookFailures.Handles.Unconfirmed,
