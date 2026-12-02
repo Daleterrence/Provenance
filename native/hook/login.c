@@ -64,7 +64,7 @@ static void login_status_start(BYTE *b, int handle, int status, int location)
 {
     int chr = location >= 0 ? -1 : -2;
     int t = pc_change_my_status(b, handle, chr, 1, status, 0, location);
-    if (t == NO_SLOT) { g_s.status_want = status; g_s.status_loc = location; return; }
+    if (t == NO_SLOT) { g_s.status_handle = handle; g_s.status_want = status; g_s.status_loc = location; return; }
     g_s.status_want = -1;
     base_log("status: ChangeMyStatus(%d,%d,1,%d,0,%d) -> ticket %d\r\n", handle, chr, status, location, t);
     if (t >= 0) g_s.status_job = t;
@@ -321,7 +321,7 @@ static void login_go_nap(HANDLE *watch)
 static void login_prestart_wait(void)
 {
     static const char *allowed[] = { ENV_CRED_POL, ENV_CRED_SEA, ENV_CRED_ONESHOT, ENV_CRED_OTP,
-                                     ENV_CRED_HANDLE, ENV_CRED_PLAY, ENV_CRED_CHAT, ENV_STATUS, ENV_HOME,
+                                     ENV_CRED_HANDLE, ENV_CRED_PLAY, ENV_CRED_CHAT, ENV_HOME,
                                      ENV_HANDLE, ENV_LEAN, ENV_ACCEPT_LICENCE, ENV_CHARACTER, ENV_CHARACTER_WORLD, ENV_CHARACTER_SLOT,
                                      ENV_RESTART };
     char gp[MAX_PATH + 64];

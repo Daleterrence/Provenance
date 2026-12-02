@@ -114,7 +114,7 @@ static void snapshot_social(BYTE *b)
     jw_bool(&w, "lean", g_lean);
     if (ingame_can(b)) jw_bool(&w, "gameFriends", 1);
     jw_lit(&w, "mail", g_mail_state);
-    jw_bool(&w, "statusBusy", g_s.status_job >= 0 || g_s.status_want >= 0);
+    jw_bool(&w, "statusBusy", g_s.status_job >= 0 || g_s.status_want != -1);
     jw_bool(&w, "badPassword", g_bad_password);
     jw_job(&w, "send", g_s.send_token, g_s.send_state);
     jw_end(&w);

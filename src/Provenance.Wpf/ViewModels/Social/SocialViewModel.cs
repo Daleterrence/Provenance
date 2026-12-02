@@ -401,7 +401,6 @@ public partial class SocialViewModel : ObservableObject, ISocialSession
                 PopStatusError(GameOffText.Status);
             }
             SettleStatus(snap);
-            KeepGameStatus(snap);
             RefreshPop();
             MyComment = merged.MyComment;
             UnreadCount = _login.Chat?.Unread ?? 0;
@@ -432,14 +431,6 @@ public partial class SocialViewModel : ObservableObject, ISocialSession
         if (snap.Messages.Count > 0) return MergeChat(chat, snap) | changed;
         var (merged, sendsChanged) = _login.Sync.MergeSends(chat, snap, _pol.Pid, SendBlockedNote is not null);
         return changed | merged | sendsChanged;
-    }
-
-    // the status at the next login is the one last saved, so a change made in the game is kept the same way
-    private void KeepGameStatus(PolSocialSnapshot snap)
-    {
-        if (_login.RequestedStatus is not null || snap.StatusBusy) return;
-        int code = PolStatusText.Code(snap.MyStatus == PolStatus.Busy ? PolStatus.Online : snap.MyStatus);
-        if (_settings.Current.PlayOnlineStatus != code) _settings.SaveChange(s => s.PlayOnlineStatus = code);
     }
 
     private void OnPhaseChanged()
@@ -1188,7 +1179,6 @@ public partial class SocialViewModel : ObservableObject, ISocialSession
         StatusPending = true;
         _login.PopError = null;
         RefreshPop();
-        _settings.SaveChange(s => s.PlayOnlineStatus = PolStatusText.Code(want));
         if (_pol.Pid is not { } pid || SocialRequests.SetStatus(pid, want)) return;
         _login.RequestedStatus = null;
         StatusPending = false;

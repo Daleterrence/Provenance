@@ -340,7 +340,7 @@ public sealed partial class PolSession : IDisposable
     {
         var targets = Credentials.TargetsFor(request, keys);
         var psi = Watcher.LauncherStart(launcherExe, polExe);
-        HookEnvironment.SetLogin(psi.Environment, targets, _settings.Current.PlayOnlineStatus, request.Options);
+        HookEnvironment.SetLogin(psi.Environment, targets, request.Options);
         return psi;
     }
 

@@ -38,7 +38,6 @@ public static class HookContract
         public const string CredHandle = "POL_CRED_HANDLE";
         public const string CredPlay = "POL_CRED_PLAY";
         public const string CredChat = "POL_CRED_CHAT";
-        public const string Status = "POL_STATUS";
         public const string Home = "POL_HOME";
         public const string Handle = "POL_HANDLE";
         public const string AcceptLicence = "POL_ACCEPT_LICENCE";
@@ -54,7 +53,7 @@ public static class HookContract
         public const string ProvenancePrefix = "PROVENANCE_";
 
         public static readonly string[] GoFile =
-            [CredPol, CredSea, CredOneshot, CredOtp, CredHandle, CredPlay, CredChat, Status, Home, Handle, Lean, AcceptLicence, Character, CharacterWorld, CharacterSlot, Restart];
+            [CredPol, CredSea, CredOneshot, CredOtp, CredHandle, CredPlay, CredChat, Home, Handle, Lean, AcceptLicence, Character, CharacterWorld, CharacterSlot, Restart];
     }
 
     // a request file is pol_hook.<pid>.<name>, the hook renames it to .taking while it reads it

@@ -3,7 +3,7 @@ static int hold_db_free(void)
     return GetTickCount64() - g_s.db_last >= 3000 && !(requests_busy() & JB_DB);
 }
 
-/* the status load hands back the server's handle, else the first in use (app.dll 0x10028a76 in 1.18.15e). POL_HANDLE goes before that for a lean session */
+/* the status load hands back the server's handle, else the first in use (app.dll 0x10028a76 in 1.18.15e). POL_HANDLE goes before the first in use */
 static int hold_login_handle(BYTE *b, const char **why)
 {
     pol_handle rec;
@@ -22,14 +22,6 @@ static int hold_login_handle(BYTE *b, const char **why)
         if (handle_get(b, i, &rec)) return i;
     return -1;
 }
-static int hold_status_wanted(void)
-{
-    char sv[8];
-    if (GetEnvironmentVariableA(ENV_STATUS, sv, sizeof sv) > 0 &&
-        (sv[0] == '0' || sv[0] == '1' || sv[0] == '4'))
-        return sv[0] - '0';
-    return 0;
-}
 /* the hold needs g_my_slot to be a handle in use, none by now means log out */
 static const char *hold_handle_pick(BYTE *b)
 {
@@ -42,16 +34,32 @@ static const char *hold_handle_pick(BYTE *b)
     }
     return why;
 }
+/* the viewer changes handle only when the server gave none, then sends the menu's location keeping the server's status */
 static void hold_go_online(BYTE *b, const char *why)
 {
-    base_log("status: going online on handle slot %d, %s (current handle %d)\r\n", g_my_slot, why,
-       pc_current_handle(b));
-    login_status_start(b, g_my_slot, hold_status_wanted(), 1000);
+    int cur = pc_current_handle(b);
+    base_log("status: going online on handle slot %d, %s (current handle %d)\r\n", g_my_slot, why, cur);
+    if (cur >= 0) {
+        login_status_start(b, -2, -2, 1000);
+        return;
+    }
+    login_status_start(b, g_my_slot, -2, -2);
+    g_s.online_due = 1;
 }
 static void hold_handle(BYTE *b)
 {
-    const char *why = hold_handle_pick(b);
-    if (!g_lean) hold_go_online(b, why);
+    hold_go_online(b, hold_handle_pick(b));
+}
+static void hold_status_turn(BYTE *b)
+{
+    login_status_pump(b);
+    if (g_s.status_job >= 0) return;
+    if (g_s.status_want != -1) {
+        login_status_start(b, g_s.status_handle, g_s.status_want, g_s.status_loc);
+    } else if (g_s.online_due) {
+        g_s.online_due = 0;
+        login_status_start(b, -2, -2, 1000);
+    }
 }
 static void hold_push_callbacks(BYTE *b)
 {
@@ -183,7 +191,7 @@ static void hold_turn(BYTE *b, int ctl)
         /* the viewer's OK maps busy (2) to online and 3 to appear offline */
         if (want == 2) want = 0;
         if (want == 3) want = 4;
-        if (want == 0 || want == 1 || want == 4) login_status_start(b, g_my_slot, want, g_s.status_want >= 0 ? g_s.status_loc : -2);
+        if (want == 0 || want == 1 || want == 4) login_status_start(b, g_my_slot, want, g_s.status_want != -1 ? g_s.status_loc : -2);
     }
 }
 
@@ -255,7 +263,6 @@ static void hold_go_full(BYTE *b)
     if (pc_has(b, SV_MESSAGE_NOTICES)) pc_message_notices(b, 1);
     g_lean = 0;
     hold_push_callbacks(b);
-    hold_go_online(b, hold_handle_pick(b));
     message_store_import(b);
     base_log("hold: friends and messages added\r\n");
     g_snap_dirty = 1;
@@ -348,9 +355,7 @@ static void hold_run(BYTE *b)
             message_store_drop();
             login_account_blocked(b, "jail");
         }
-        login_status_pump(b);
-        if (g_s.status_job < 0 && g_s.status_want >= 0)
-            login_status_start(b, g_my_slot, g_s.status_want, g_s.status_loc);
+        hold_status_turn(b);
         /* the new-mail flag (svc 0x1460, set by a push), cleared with 0x1464(0) like the viewer (app.dll 0x1019fef3 in 1.18.15e) */
         if (!g_lean && pc_has(b, SV_NEW_MAIL_FLAG) && pc_new_mail_flag(b)) {
             pc_set_new_mail_flag(b, 0);

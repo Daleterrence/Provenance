@@ -34,10 +34,9 @@ internal static class HookEnvironment
         if (loginComing) env[HookContract.Env.LoginComing] = "1";
     }
 
-    internal static void SetLogin(IDictionary<string, string?> env, Targets targets, int status, SessionOptions options)
+    internal static void SetLogin(IDictionary<string, string?> env, Targets targets, SessionOptions options)
     {
         SetBase(env);
-        env[HookContract.Env.Status] = status is 0 or 1 or 4 ? status.ToString() : "0";
         env[HookContract.Env.CredPol] = targets.Pol;
         env[HookContract.Env.CredSea] = targets.SquareEnix;
         env[HookContract.Env.CredOneshot] = string.Join(",", targets.OneShot);

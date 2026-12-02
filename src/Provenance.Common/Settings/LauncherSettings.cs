@@ -52,9 +52,6 @@ public sealed class LauncherSettings
 
     public bool ShowTimestamps { get; set; } = true;
 
-    // 0 online, 1 away, 2 busy, 4 appear offline
-    public int PlayOnlineStatus { get; set; }
-
     public ThirdPartyHook ThirdPartyHookPlatform { get; set; } = ThirdPartyHook.None;
     public string AshitaPath { get; set; } = "";
     public string AshitaBootConfig { get; set; } = "";
