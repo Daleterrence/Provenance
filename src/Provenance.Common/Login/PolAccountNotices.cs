@@ -26,13 +26,13 @@ public static class PolAccountNotices
         N(228, true, "PlayOnline/FINAL FANTASY XI has been cancelled. Reactivate the PlayOnline/FINAL FANTASY XI service account to access services again."),
         N(229, true, "Your account has been temporarily closed due to problems with your payment information or with your past payment. Please log in from a Japanese copy of the PlayOnline Viewer for further details."),
         N(230, true, "Your account has been temporarily closed due to a problem with one of the member information verification procedures. Please log in from a Japanese copy of the PlayOnline Viewer for further details."),
-        N(231, true, "This account has been suspended due to violation of the PlayOnline or FINAL FANTASY XI agreements. Please refer to the \"Account Penalties\" page under \"Online Manners\" in the \"Rules & Policies\" section of the official website for details on account penalties."),
+        N(231, true, "This account has been suspended due to violation of the PlayOnline or FINAL FANTASY XI agreements. Please refer to the \u201cAccount Penalties\u201d page under \u201cOnline Manners\u201d in the \u201cRules & Policies\u201d section of the official website for details on account penalties."),
         N(232, false, "There are problems with your payment information or your past payments. Please login from a Japanese Viewer which you originally registered with for further details."),
         N(233, true, "Your account has been temporarily closed due to problems with the member information verification procedure. Please login from a Japanese Viewer which you originally registered with for further details."),
         N(234, false, "Your Webmoney prepaid period is expiring for one or more services. Please log in from a Japanese copy of the PlayOnline Viewer and resolve this issue by the end of the month."),
         N(235, true, "The Beta test period has ended. The PlayOnline ID you used during the Beta test is no longer valid. To continue using PlayOnline, please re-register for membership and obtain a new PlayOnline ID."),
         N(236, false, "This month's fees have been billed."),
-        N(237, true, "This account has been banned due to a violation of a service agreement, and can no longer be used. Refer to the \"Account Penalties\" page under \"Online Manners\" in the \"Rules and Policies\" section of the official website for details."),
+        N(237, true, "This account has been banned due to a violation of a service agreement, and can no longer be used. Refer to the \u201cAccount Penalties\u201d page under \u201cOnline Manners\u201d in the \u201cRules and Policies\u201d section of the official website for details."),
         N(238, false, "The credit card you have registered expires this month. To continue using PlayOnline, please re-register a valid card by going to \"Update Payment Information\" in the \"Membership\" section of \"Service & Support.\""),
         N(239, true, "Unable to reactivate your PlayOnline account per your request. Please contact the Square Enix Support Center for further details if you have any questions."),
         N(240, true, "Your account is closed due to an expired card and unpaid fees. You can reactivate your account by paying these fees with a valid card."),
@@ -54,8 +54,8 @@ public static class PolAccountNotices
     private static readonly Dictionary<int, Notice> Europe = new[]
     {
         N(221, true, "Your account is closed due to unpaid fees."),
-        N(234, false, "There are Content IDs with contract periods ending in the near future. If you do not perform a Content ID contract extension by the last day of the month (or, in the case of free trial periods, the day that the period ends), you will be unable to use the Content ID from the day after the period has ended."),
-        N(237, true, "This account has been banned due to a violation of the PlayOnline or FINAL FANTASY XI agreements. Please contact the Square Enix Support Centre for any questions regarding this notice. You may also refer to the \"Account Penalties\" page under \"Online Manners\" in the \"Rules and Policies\" section of the official website for details on account penalties."),
+        N(234, false, "There are Content IDs with contract periods ending in the near future. If you do not perform a Content ID contract extension by the last day of the month (or, in the case of free trial periods, the day that the periodends), you will be unable to use the Content ID from the day after theperiod has ended."),
+        N(237, true, "This account has been banned due to a violation of the PlayOnline or FINAL FANTASY XI agreements. Please contact the Square Enix Support Centre for any questions regarding this notice. You may also refer to the \u201cAccount Penalties\u201d page under \u201cOnline Manners\u201d in the \u201cRules and Policies\u201d section of the official website for details on account penalties."),
         N(239, true, "Unable to reactivate your PlayOnline account per your request. Please contact the Square Enix Support Centre for further details if you have any questions."),
         N(251, true, "Due to either an unresolved issue with service fees or a violation of the PlayOnline or FINAL FANTASY XI agreements, PlayOnline services have been suspended. Please contact the Square Enix Support Centre for details."),
     }.ToDictionary(n => n.Status);
@@ -79,17 +79,19 @@ public static class PolAccountNotices
 
     public static string LogInRefused(int reason, PolRegion region = PolRegion.UnitedStates) => reason switch
     {
-        -202 or -203 => "Incorrect PlayOnline ID and/or password.",
-        -205 => "Your account login has been temporarily disabled due to three consecutive password errors. Please try again later.",
-        -201 => "This PlayOnline ID is already logged in elsewhere.",
-        -204 => "This version of PlayOnline is too old to log in with.",
+        -202 or -203 => "Incorrect PlayOnline ID or password.",
+        -5310 or -5311 or -5312 or -5426 => $"Square Enix Account Certification Error\nPOL-{-reason:0000}\n{SquareEnixRefusal(reason, region)}",
+        -0x40c => "Connection cancelled.",
+        <= -221 and >= -252 => For(-reason, region) is { } n ? $"{n.Text} ({n.Code})" : "Unable to log in due to unexpected error.",
+        _ => NetworkError((int)Math.Min(-(long)reason, int.MaxValue), region),
+    };
+
+    private static string SquareEnixRefusal(int reason, PolRegion region) => reason switch
+    {
         -5310 when region == PolRegion.Europe => "Due to a change in your connection settings or the detection of suspicious access to your account, login to your account has been temporarily restricted. For more information about the login restriction, please refer to the following page. http://support.eu.square-enix.com/j/lbgb",
         -5310 => "Due to either a change in your connection settings or the detection of suspicious access to your account, login to your account has been temporarily restricted. Instructions for lifting this restriction have been sent to the email address registered to your Square Enix Account. For more information about the login restriction, please refer to the following page: http://support.na.square-enix.com/j/lbna",
         -5311 or -5312 => "The Square Enix ID, Square Enix password, or one-time password entered is incorrect.",
-        -5426 => "Square Enix Account Certification Error. An unexpected problem occurred. Persistent problems can be reported from Service & Support.",
-        -0x40c => "Connection cancelled.",
-        <= -221 and >= -252 => For(-reason, region) is { } n ? $"{n.Text} ({n.Code})" : "Unable to log in due to unexpected error.",
-        _ => $"Network Connection Error (code {reason}).",
+        _ => "An unexpected problem occurred. Persistent problems can be reported from Service & Support.",
     };
 
     // JP is always 0, US 1, EU reads Settings\Language (MSI writes 1), so only 2 is en-GB
