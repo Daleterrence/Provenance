@@ -519,7 +519,7 @@ static void login_session(BYTE *b, char *id, char *pw)
     flags = *pc_login_flags(b);
     jail = pc_jailed_or(b, 0);
     base_log("login: result flags %04x notice %u jail %d\r\n", flags, g_notice, jail);
-    if (flags & 1) login_account_blocked(b, "disconnect-bit");
+    if (flags & 1) base_log("login: result flags %04x (bit 0 set, polcore carries on)\r\n", flags);
     if (login_notice_blocks(g_notice)) {
         wsprintfA(what, "LM-%02u", g_notice <= 252 ? g_notice - 220 : 1);
         login_account_blocked(b, what);

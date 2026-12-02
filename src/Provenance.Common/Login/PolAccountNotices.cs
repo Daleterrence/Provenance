@@ -106,7 +106,6 @@ public static class PolAccountNotices
         if (what.StartsWith("LM-", StringComparison.Ordinal) && int.TryParse(what[3..], out var lm) &&
             For(220 + lm, region) is { } n)
             return $"{n.Text} ({n.Code})";
-        if (what == "disconnect-bit") return "PlayOnline disconnected this account as soon as it logged in.";
         if (what == "jail")
             return $"This PlayOnline account is restricted. See {JailUrl(region, language)} for details.";
         if (ServerProblem(what) is { } outage) return outage;
