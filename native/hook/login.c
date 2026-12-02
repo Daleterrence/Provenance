@@ -104,7 +104,8 @@ static void login_status_reply_log(BYTE *b, int t)
        r[0], r[6], pc_current_handle_or(b, -1), pc_my_status_or(b, -1));
 }
 #define LOADS_IN_FLIGHT 4
-#define LOADS_BURST 4
+/* the viewer steps the login and its jobs once a frame */
+#define LOGIN_FRAME_MS 16
 static int login_loads_pass(BYTE *b, struct pending_load *items, int n, ULONGLONG *started)
 {
     int i, pending = 0, active;
@@ -154,16 +155,13 @@ static void login_loads_stop(BYTE *b, struct pending_load *items, int n, const U
 static void login_run_loads(BYTE *b, struct pending_load *items, int n)
 {
     ULONGLONG started[8] = {0}, beat = 0;
-    int i, pass, done = 0;
+    int i;
     if (n > 8) n = 8;
     for (i = 0; i < n; i++) { items[i].ticket = -1; items[i].res = 0; }
-    while (!done) {
-        for (pass = 0; pass < LOADS_BURST; pass++) {
-            if (!login_loads_pass(b, items, n, started)) { done = 1; break; }
-            if (pass == 0) login_loads_stop(b, items, n, started, &beat);
-            pc_pump_once(b);
-        }
-        if (!done) Sleep(1);
+    while (login_loads_pass(b, items, n, started)) {
+        login_loads_stop(b, items, n, started, &beat);
+        pc_pump_once(b);
+        Sleep(LOGIN_FRAME_MS);
     }
     for (i = 0; i < n; i++)
         if (items[i].res != 1)
@@ -429,20 +427,10 @@ static void login_groups_cancel(BYTE *b)
         pc_cancel_job(b, g_groups_load.ticket);
     g_groups_state = GROUPS_NONE;
 }
-#define AUTH_CHAT_LOGIN 23
-#define AUTH_BURST 4
-/* a connect that fails with address in use gets retried every step until chat's connected, so one step and Sleep(16) */
-static void login_auth_turn(BYTE *b, unsigned sm)
+static void login_auth_turn(BYTE *b)
 {
-    for (int k = 0; k < AUTH_BURST; k++) {
-        pc_pump_once(b);
-        if (*pc_auth_state(b) != sm) return;
-        if (sm == AUTH_CHAT_LOGIN && !pc_link_connected(b)) {
-            Sleep(16);
-            return;
-        }
-    }
-    Sleep(1);
+    pc_pump_once(b);
+    Sleep(LOGIN_FRAME_MS);
 }
 static void login_auth_run(BYTE *b)
 {
@@ -464,7 +452,7 @@ static void login_auth_run(BYTE *b)
             base_log("login: Provenance ended during login - exiting, the game wasn't started\r\n");
             base_end_pol(STOPPED_EXIT);
         }
-        login_auth_turn(b, sm);
+        login_auth_turn(b);
     }
     sm = *pc_auth_state(b);
     if (sm != AUTH_IN) {

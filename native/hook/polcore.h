@@ -516,8 +516,6 @@ static int handle_get(BYTE *b, int slot, pol_handle *h)
 #define POLCORE_LINK_COUNT        3
 #define POLCORE_LINK_SIZE         0x3a00
 #define POLCORE_LINK_LAST_SEND    0x39d4
-#define POLCORE_LINK_STEP         0x208
-#define POLCORE_LINK_CONNECTED    5         /* 1 to 4 are still making the connection, one that fails with address in use goes back to 3 */
 #define POLCORE_STATUS_STRIDE     0x338
 #define STAMP_FRIENDS 0
 #define STAMP_HANDLE_LIST 1
@@ -541,14 +539,6 @@ static int *pc_session_alive(BYTE *b) { return (int *)pc_addr_of(b, AT_SESSION_A
 static DWORD *pc_link_last_send(BYTE *b, int link)
 {
     return (DWORD *)(pc_addr_of(b, AT_LINKS) + link * POLCORE_LINK_SIZE + POLCORE_LINK_LAST_SEND);
-}
-static int pc_link_connected(BYTE *b)
-{
-    int s = *pc_link_index(b);
-    BYTE *step;
-    if (s < 0 || s >= POLCORE_LINK_COUNT) return 0;
-    step = pc_addr_of(b, AT_LINKS) + s * POLCORE_LINK_SIZE + POLCORE_LINK_STEP;
-    return !IsBadReadPtr(step, 1) && *step >= POLCORE_LINK_CONNECTED;
 }
 static BYTE *pc_gchat_line_held(BYTE *b) { return pc_addr_of(b, AT_GCHAT_LINE_HELD); }
 static BYTE *pc_status_answer(BYTE *b, int job)
