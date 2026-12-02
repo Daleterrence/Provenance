@@ -180,8 +180,6 @@ PC_SVC0(int, pc_game_tag, SV_GAME_TAG)
 PC_SVC0(int, pc_current_handle, SV_CURRENT_HANDLE)
 static int pc_current_handle_or(BYTE *b, int none) { return pc_has(b, SV_CURRENT_HANDLE) ? pc_current_handle(b) : none; }
 
-#define SV_CLEAR_ERROR     0xd10
-PC_SVC0(int, pc_clear_error, SV_CLEAR_ERROR)
 #define SV_NOTICE_STATUS           0xd20
 PC_SVC0(unsigned char, pc_notice_status, SV_NOTICE_STATUS)
 #define SV_NOTICE_DAYS             0xd24   /* days left on a LM-02 notice */

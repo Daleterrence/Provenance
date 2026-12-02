@@ -528,7 +528,6 @@ static void login_session(BYTE *b, char *id, char *pw)
     login_home_pick(b);
     if (!g_lean)
         pc_message_notices(b, 1);
-    pc_clear_error(b);
     run = login_set(all, &nrun);
     login_run_loads(b, run, nrun);
     g_friends_loaded = all[1].res == 1;
@@ -544,7 +543,6 @@ static void login_session(BYTE *b, char *id, char *pw)
         login_viewer_sign_out(b);
         base_end_pol((UINT)rc);
     }
-    *pc_session_ready(b) = 1;
     base_timer_end();
     base_log("login: session ready (notices and lists loaded) - game can boot\r\n");
 }
