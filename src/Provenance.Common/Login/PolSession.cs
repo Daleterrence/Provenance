@@ -109,7 +109,7 @@ public sealed partial class PolSession : IDisposable
     internal WindowerStart Windower { get; }
     internal ThirdPartyHookTracker HookTracker { get; } = new();
     // the hook only looks for the stop file every 150ms, then gives writes under way 5s before it logs out
-    internal static readonly TimeSpan StopGrace = TimeSpan.FromSeconds(6);
+    internal static readonly TimeSpan StopGrace = TimeSpan.FromSeconds(10);
 
     public event Action<PolSocialSnapshot>? SnapshotUpdated;
 
