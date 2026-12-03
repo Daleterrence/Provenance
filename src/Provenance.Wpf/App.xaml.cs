@@ -130,6 +130,7 @@ public partial class App : Application
         else StartPolEarly(() => ScreenSaver.Note(settings), pol.Records.EndOrphans, () => { });
         var mainVm = ShowMainWindow(credentials, settings, pol, noAutoLogin, commandLine, restart);
         CatchUpHookLogs();
+        HideOldCharacterIds();
         _ = SelfUpdate.TellIfUpdateWaiting(mainVm.UpdateNotice);
         SelfUpdate.TellIfHeldBack(args, mainVm.Notice);
         StartMainViewModel(mainVm, noAutoLogin);
@@ -222,6 +223,16 @@ public partial class App : Application
             if (copied > 0) Log.Information("Copied {Count} hook line(s) from games that ended with no copy of Provenance watching", copied);
         }
         catch (Exception ex) { Log.Warning(ex, "Couldn't copy the hook lines of games that ended earlier"); }
+    });
+
+    private static void HideOldCharacterIds() => Task.Run(() =>
+    {
+        try
+        {
+            _ = new CharacterNames();
+            HookFiles.DeleteFilesWithOldIds(HookFiles.RequiredDir, ProcessStamp.PidRunning);
+        }
+        catch (Exception ex) { Log.Warning(ex, "Couldn't tidy away the old character IDs"); }
     });
 
     private static void WarmKeys()

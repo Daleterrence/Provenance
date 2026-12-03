@@ -1,4 +1,3 @@
-using System.Globalization;
 using Provenance.Common.Settings;
 using Provenance.Common.Social;
 
@@ -41,7 +40,7 @@ public static class AutoLogin
     {
         var listed = HandleOrder.Listed(snap.ContentIds)
             .Where(c => c.Type == ContentIdType.Ffxi && IsName(c.Name?.Trim()))
-            .Select(c => new AccountCharacter(c.Name.Trim(), World(c.Key)))
+            .Select(c => new AccountCharacter(c.Name.Trim(), FfxiWorlds.Name(c.World)))
             .DistinctBy(c => (c.Name.ToLowerInvariant(), c.World?.ToLowerInvariant()))
             .ToList();
         var found = listed.Select(c => Known(account, c, listed) is { } k ? c with { World = c.World ?? k.World, Slot = k.Slot } : c)
@@ -93,11 +92,6 @@ public static class AutoLogin
         return FfxiWorlds.All.Select(w => w.Name).FirstOrDefault(n => string.Equals(n, plain, StringComparison.OrdinalIgnoreCase))
                ?? (IsWorld(plain) ? plain : null);
     }
-
-    // the key is the content ID's two numbers in hex, and the world is the second byte of the first
-    private static string? World(string key) =>
-        key.Length >= 8 && uint.TryParse(key.AsSpan(0, 8), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var id)
-            ? FfxiWorlds.Name((int)(id >> 16 & 0xff)) : null;
 
     public static bool Chosen(Account account, AccountCharacter c) =>
         string.Equals(c.Name, account.AutoLoginCharacter, StringComparison.OrdinalIgnoreCase)

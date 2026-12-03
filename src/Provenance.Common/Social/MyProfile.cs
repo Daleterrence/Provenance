@@ -10,12 +10,6 @@ public sealed record MyProfileChoice(long Code, IReadOnlyList<string> Parts);
 public sealed record MyProfileCharacter(int Slot, string Key, int World, string Name)
 {
     public string? WorldName => FfxiWorlds.Name(World);
-
-    public CharacterId? Id =>
-        Key.Length == 24 && uint.TryParse(Key.AsSpan(0, 8), System.Globalization.NumberStyles.AllowHexSpecifier, null, out var sid) &&
-        uint.TryParse(Key.AsSpan(8, 8), System.Globalization.NumberStyles.AllowHexSpecifier, null, out var lo) &&
-        uint.TryParse(Key.AsSpan(16, 8), System.Globalization.NumberStyles.AllowHexSpecifier, null, out var hi)
-            ? new CharacterId(sid, (ulong)hi << 32 | lo) : null;
 }
 
 public sealed record MyProfile(string Handle, PrivacyLevel Level, IReadOnlyDictionary<string, MyProfileField> Fields,

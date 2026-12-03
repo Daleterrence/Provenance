@@ -74,7 +74,8 @@ public static class SocialSnapshotFiles
                     Int(h, "pic", -1), (int)Long(h, "order"), Bool(h, "active"),
                     Arr(h, "contentIds", i => i.TryGetInt32(out var n) ? n : -1))),
                 ContentIds = Arr(root, "contentIds", c => new PolContentId(Int(c, "index", -1), (ContentIdType)Long(c, "type"),
-                    Str(c, "name"), Str(c, "text"), (int)Long(c, "order"), Int(c, "handle", -1), Str(c, "key"))),
+                    Str(c, "name"), Str(c, "text"), (int)Long(c, "order"), Int(c, "handle", -1), Str(c, "key"))
+                    { World = (int)Long(c, "world") }),
                 HandleJob = Job(root, "handleJob"),
                 HandleOp = Obj(root, "handleJob") is { ValueKind: JsonValueKind.Object } hj ? Str(hj, "op") : "",
                 HandleUnconfirmed = Bool(Obj(root, "handleJob"), "unconfirmed"),
@@ -105,8 +106,8 @@ public static class SocialSnapshotFiles
             Str(p, "away").TrimEnd(), Str(p, "awayFrom"))
         {
             NameState = (ProfileFieldState)Long(p, "nameState"),
-            Characters = Arr(p, "characters", c => new PolFfxiCharacter((int)Long(c, "slot"), ReadCharacterId(c),
-                                                                        (int)Long(c, "world"))),
+            Characters = Arr(p, "characters", c => ReadCharacterId(c) is { } id ? new PolFfxiCharacter((int)Long(c, "slot"), id, (int)Long(c, "world")) : null)
+                .OfType<PolFfxiCharacter>().ToList(),
         };
 
     private static PolFfxiProfile? ReadFfxiProfile(JsonElement p)
@@ -121,7 +122,7 @@ public static class SocialSnapshotFiles
             Job = Num("jobId"),
             JobLevel = Num("jobLevel"),
             Race = Num("raceId"),
-            Character = ReadCharacterId(p),
+            Character = ReadCharacterId(p) ?? default,
         };
     }
 
@@ -135,17 +136,14 @@ public static class SocialSnapshotFiles
     private static ProfileFieldState FieldState(JsonElement e, string n) =>
         (ProfileFieldState)Int(e, n, (int)ProfileFieldState.Private);
 
-    private static CharacterId ReadCharacterId(JsonElement e) =>
-        new(UInt(e, "ctsid"), (ulong)UInt(e, "ctidHigh") << 32 | UInt(e, "ctidLow"));
+    private static CharacterId? ReadCharacterId(JsonElement e) => CharacterKeys.Unscramble(Str(e, "key"), Str(e, "ids"));
 
     private static PolFriendGame? ReadGame(JsonElement g) =>
-        g.ValueKind == JsonValueKind.Object
-            ? new PolFriendGame((int)Long(g, "world"), ReadCharacterId(g))
-            : null;
+        g.ValueKind == JsonValueKind.Object && ReadCharacterId(g) is { } id ? new PolFriendGame((int)Long(g, "world"), id) : null;
 
     private static PolCharacterLookup? ReadCharacter(JsonElement c) =>
         c.ValueKind == JsonValueKind.Object
-            ? new PolCharacterLookup(ReadCharacterId(c), Str(c, "name").Trim(),
+            ? new PolCharacterLookup(ReadCharacterId(c) ?? default, Str(c, "name").Trim(),
                                      FieldState(c, "nameState"), (PrivacyLevel)Long(c, "level"), Str(c, "worldName"),
                                      (int)Long(c, "zoneId"), FieldState(c, "zoneIdState"))
             : null;

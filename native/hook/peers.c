@@ -9,10 +9,6 @@ static void peers_hid_key(unsigned __int64 hid, char k[17])
 {
     wsprintfA(k, "%03x%08x", (unsigned)(hid >> 32), (unsigned)hid);
 }
-static void peers_chr_key(const pol_chr *c, char k[17])
-{
-    wsprintfA(k, "%08x%08x", c->ctsid, c->ctid_lo);
-}
 static int peers_handle_used(const pol_handle *h)
 {
     int n = 0;
@@ -93,27 +89,55 @@ static int peers_secret_name(WCHAR *out, int cap)
     LocalFree(sid);
     return ok;
 }
+static int peers_secret_write(const WCHAR *path, DWORD how)
+{
+    DWORD n = 0;
+    int ok;
+    HANDLE f = CreateFileW(path, GENERIC_WRITE, 0, NULL, how, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (f == INVALID_HANDLE_VALUE) return 0;
+    ok = WriteFile(f, g_peer_secret, sizeof g_peer_secret, &n, NULL) && n == sizeof g_peer_secret;
+    CloseHandle(f);
+    return ok;
+}
 static int peers_secret(void)
 {
-    WCHAR path[MAX_PATH + 256], name[256];
-    HANDLE f;
+    static int said;
+    WCHAR path[MAX_PATH + 256], tmp[MAX_PATH + 260], name[256];
     DWORD n = 0;
-    int r;
+    int r, made = 0;
     if (g_peer_secret_ok) return 1;
     n = GetEnvironmentVariableW(WIDE(ENV_IPC_DIR), path, MAX_PATH);
     if (!n || n >= MAX_PATH || !peers_secret_name(name, 256)) return 0;
     if (path[n - 1] != L'\\' && path[n - 1] != L'/') lstrcatW(path, L"\\");
     lstrcatW(path, name);
-    if ((r = peers_secret_read(path)) >= 0) return r;
-    if (BCryptGenRandom(NULL, g_peer_secret, sizeof g_peer_secret, BCRYPT_USE_SYSTEM_PREFERRED_RNG) != 0) return 0;
-    f = CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
-    if (f == INVALID_HANDLE_VALUE) r = peers_secret_read(path) > 0;
-    else {
-        g_peer_secret_ok = WriteFile(f, g_peer_secret, sizeof g_peer_secret, &n, NULL) && n == sizeof g_peer_secret;
-        CloseHandle(f);
-        r = g_peer_secret_ok;
+    if ((r = peers_secret_read(path)) > 0) return 1;
+    if (BCryptGenRandom(NULL, g_peer_secret, sizeof g_peer_secret, BCRYPT_USE_SYSTEM_PREFERRED_RNG) == 0) {
+        if (r < 0) {
+            made = g_peer_secret_ok = peers_secret_write(path, CREATE_NEW);
+            if (!made) return peers_secret_read(path) > 0;
+        } else {
+            /* a short one never gave anyone a secret, so it's replaced */
+            wsprintfW(tmp, L"%s.tmp", path);
+            made = peers_secret_write(tmp, CREATE_ALWAYS) && MoveFileExW(tmp, path, MOVEFILE_REPLACE_EXISTING);
+            if (!made) DeleteFileW(tmp);
+            made = made && peers_secret_read(path) > 0;
+        }
     }
-    return r;
+    if (!made && !said++) base_log("peers: no secret, friend and character keys are left empty\r\n");
+    return made;
+}
+static void peers_hex8(const BYTE *mac, char out[17])
+{
+    for (int i = 0; i < 8; i++) {
+        out[2 * i] = "0123456789abcdef"[mac[i] >> 4];
+        out[2 * i + 1] = "0123456789abcdef"[mac[i] & 15];
+    }
+    out[16] = 0;
+}
+static int peers_hmac(const char *msg, BYTE mac[32])
+{
+    return peers_secret() && BCryptHash(BCRYPT_HMAC_SHA256_ALG_HANDLE, g_peer_secret, sizeof g_peer_secret,
+                                        (PUCHAR)msg, (ULONG)lstrlenA(msg), mac, 32) == 0;
 }
 static void peers_key(BYTE *b, unsigned lo, unsigned hi, unsigned slot, char out[17])
 {
@@ -128,13 +152,43 @@ static void peers_key(BYTE *b, unsigned lo, unsigned hi, unsigned slot, char out
     }
     peers_fmt_polid(b, lo, hi, id);
     wsprintfA(msg, "%s/%s/%u", g_my_polid, id, slot & 0x3f);
-    if (BCryptHash(BCRYPT_HMAC_SHA256_ALG_HANDLE, g_peer_secret, sizeof g_peer_secret,
-                   (PUCHAR)msg, (ULONG)lstrlenA(msg), mac, sizeof mac) != 0) return;
-    for (int i = 0; i < 8; i++) {
-        out[2 * i] = "0123456789abcdef"[mac[i] >> 4];
-        out[2 * i + 1] = "0123456789abcdef"[mac[i] & 15];
+    if (peers_hmac(msg, mac)) peers_hex8(mac, out);
+}
+static void peers_chr_key(DWORD ctsid, DWORD lo, DWORD hi, char out[17])
+{
+    char msg[40];
+    BYTE mac[32];
+    out[0] = 0;
+    wsprintfA(msg, "chr/%08x/%08x/%08x", ctsid, lo, hi);
+    if (peers_hmac(msg, mac)) peers_hex8(mac, out);
+}
+/* the ID xor'd with a mask made from its key, the app can undo it but it never sits readable in a file */
+static void peers_chr_scramble(const char *key, DWORD ctsid, DWORD lo, DWORD hi, char out[25])
+{
+    char msg[24];
+    BYTE mac[32];
+    DWORD m[3];
+    out[0] = 0;
+    wsprintfA(msg, "mask/%.16s", key);
+    if (!peers_hmac(msg, mac)) return;
+    memcpy(m, mac, sizeof m);
+    wsprintfA(out, "%08x%08x%08x", ctsid ^ m[0], lo ^ m[1], hi ^ m[2]);
+}
+static void peers_chr_json(jw *w, DWORD ctsid, DWORD lo, DWORD hi)
+{
+    char k[17] = "", ids[25] = "";
+    if (ctsid || lo || hi) {
+        peers_chr_key(ctsid, lo, hi, k);
+        peers_chr_scramble(k, ctsid, lo, hi, ids);
     }
-    out[16] = 0;
+    jw_lit(w, "key", k);
+    jw_lit(w, "ids", ids);
+}
+static int peers_chr_is(const pol_chr *c, const char *key)
+{
+    char k[17];
+    peers_chr_key(c->ctsid, c->ctid_lo, c->ctid_hi, k);
+    return k[0] && lstrcmpA(k, key) == 0;
 }
 /* a POL ID as text, empty when it can't be told */
 static void peers_polid_text(BYTE *b, unsigned __int64 id, char out[64])

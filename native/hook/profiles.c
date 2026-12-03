@@ -328,9 +328,7 @@ static void profiles_profile_build(BYTE *b)
             if (!(sl->flags & 1) || sl->title != 1) continue;
             jw_obj(&w, NULL);
             jw_int(&w, "slot", i);
-            jw_uint(&w, "ctsid", cs);
-            jw_uint(&w, "ctidLow", sl->ctid_lo);
-            jw_uint(&w, "ctidHigh", sl->ctid_hi);
+            peers_chr_json(&w, cs, sl->ctid_lo, sl->ctid_hi);
             jw_uint(&w, "world", (cs >> 16) & 0xff);
             jw_end(&w);
             k++;
@@ -470,14 +468,15 @@ static void profiles_character_build(BYTE *b, pdb_rec *rec)
     jw_free(&w);
     base_log("character: record level %u, name level %u, state %d\r\n", rec->level, lv, st);
 }
-static int profiles_ffxi_friend_on(BYTE *b, DWORD ctsid, DWORD lo, DWORD hi)
+static int profiles_ffxi_friend_on(BYTE *b, const char *key, DWORD *ctsid, DWORD *lo, DWORD *hi)
 {
-    DWORD cs, cl, chi;
+    char k[17];
     for (int i = 0; i < 200; i++) {
         const pol_friend *a = pc_friend_row(b, i);
         if (IsBadReadPtr(a, sizeof *a)) break;
-        if (pc_friend_valid(a) && peers_friend_ffxi(a, &cs, &cl, &chi) && cs == ctsid && cl == lo && chi == hi)
-            return 1;
+        if (!pc_friend_valid(a) || !peers_friend_ffxi(a, ctsid, lo, hi)) continue;
+        peers_chr_key(*ctsid, *lo, *hi, k);
+        if (k[0] && lstrcmpA(k, key) == 0) return 1;
     }
     return 0;
 }
@@ -577,7 +576,7 @@ static void profiles_ffxiprofile_abandon(BYTE *b) { db_job_abandon(b, &g_fp_read
 
 static void profiles_character_request(BYTE *b)
 {
-    char buf[128], *p, *tok;
+    char buf[128], *p, *tok, *key;
     if (!hold_db_free() || profile_db_user_waiting()) return;
     if (requests_take(REQ_CHARACTER, buf, sizeof buf) < 0) return;
     g_s.db_last = GetTickCount64();
@@ -585,11 +584,11 @@ static void profiles_character_request(BYTE *b)
     tok = requests_line(&p);
     lstrcpynA(g_ch_token, tok, sizeof g_ch_token);
     g_ch_json[0] = 0;
-    if (!requests_parse_u32(requests_line(&p), &g_ch_ctsid) || !requests_parse_u32(requests_line(&p), &g_ch_lo) || !requests_parse_u32(requests_line(&p), &g_ch_hi)) {
-        profiles_character_done("failed:bad request");
-        return;
-    }
-    if (!profiles_ffxi_friend_on(b, g_ch_ctsid, g_ch_lo, g_ch_hi)) {
+    g_ch_ctsid = g_ch_lo = g_ch_hi = 0;
+    key = requests_line(&p);
+    if (lstrlenA(key) != 16) { profiles_character_done("failed:bad request"); return; }
+    if (!profiles_ffxi_friend_on(b, key, &g_ch_ctsid, &g_ch_lo, &g_ch_hi)) {
+        g_ch_ctsid = g_ch_lo = g_ch_hi = 0;
         profiles_character_done("failed:not playing"); return;
     }
     if (!profiles_character_load_pib(b)) { profiles_character_done("failed:no schema"); return; }

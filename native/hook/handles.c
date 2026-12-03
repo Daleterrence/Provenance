@@ -106,7 +106,6 @@ static int handles_writes_asked(void) { return requests_listed(RQ_ASKED); }
 /* app.dll 0x100235d5 in 1.18.15e */
 static void handles_linkall(BYTE *b, int slot, const pol_handle *h, char *ix, char *ck, char *p)
 {
-    char k[17];
     pol_chr c;
     int idx[8], n = 0, r;
     if (slot != pc_current_handle(b)) { handle_fail("failed:not active"); return; }
@@ -114,8 +113,7 @@ static void handles_linkall(BYTE *b, int slot, const pol_handle *h, char *ix, ch
         if (n == 8 || !requests_parse_num(ix, 2, &idx[n]) || idx[n] > 63) { handle_fail("failed:bad request"); return; }
         for (int i = 0; i < n; i++) if (idx[i] == idx[n]) { handle_fail("failed:bad request"); return; }
         if (!peers_get_chr(b, idx[n], &c) || c.title != 1) { handle_fail("failed:list changed"); return; }
-        peers_chr_key(&c, k);
-        if (lstrcmpA(k, ck) != 0) { handle_fail("failed:list changed"); return; }
+        if (!peers_chr_is(&c, ck)) { handle_fail("failed:list changed"); return; }
         if (c.link & CHR_LINKED) { handle_fail("failed:already linked"); return; }
         n++;
         ix = requests_line(&p); ck = requests_line(&p);
@@ -196,8 +194,7 @@ static void handles_request(BYTE *b)
     }
     if (kind == HOP_LINKALL) { handles_linkall(b, slot, &h, ix, ck, p); return; }
     if (!peers_get_chr(b, idx, &c) || c.title != 1) { handle_fail("failed:list changed"); return; }
-    peers_chr_key(&c, k);
-    if (lstrcmpA(k, ck) != 0) { handle_fail("failed:list changed"); return; }
+    if (!peers_chr_is(&c, ck)) { handle_fail("failed:list changed"); return; }
     f = c.link;
     if ((f & CHR_LINKED) && (int)CHR_HANDLE(f) == slot) { handle_fail("failed:already linked"); return; }
     if (peers_handle_used(&h) >= 8) { handle_fail("failed:handle full"); return; }
@@ -302,10 +299,11 @@ static void handles_json(BYTE *b, jw *w)
     for (i = 0; i < 64; i++) {
         if (!peers_get_chr(b, i, &rec)) continue;
         f = rec.link;
-        peers_chr_key(&rec, k);
+        peers_chr_key(rec.ctsid, rec.ctid_lo, rec.ctid_hi, k);
         jw_obj(w, NULL);
         jw_int(w, "index", i);
         jw_uint(w, "type", rec.title);
+        jw_uint(w, "world", (rec.ctsid >> 16) & 0xff);
         jw_sjis(w, "name", b, (const BYTE *)rec.name, 0x0f, HANDLES_NAME_CAP);
         jw_sjis(w, "text", b, (const BYTE *)rec.text, 0x3f, HANDLES_TEXT_CAP);
         jw_uint(w, "order", f & 0xff);

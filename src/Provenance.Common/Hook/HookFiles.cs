@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Provenance.Common.Game;
 using Provenance.Common.IO;
 using Serilog;
@@ -210,6 +211,29 @@ public static class HookFiles
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
         return deleted;
+    }
+
+    private static readonly Regex OldIds = new("\"ctsid\":|\"key\":\"[0-9a-f]{24}\"");
+
+    public static int DeleteFilesWithOldIds(string dir, Func<int, bool> isAlive)
+    {
+        int dropped = 0;
+        IEnumerable<FileInfo> files;
+        try { files = new DirectoryInfo(dir).EnumerateFiles("pol_hook.*").ToList(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return 0; }
+        foreach (var f in files)
+        {
+            if (!TryParse(f.Name, out int pid, out string ext) || ext is not (HookContract.Files.Social or HookContract.Files.MyProfile) || isAlive(pid))
+                continue;
+            try
+            {
+                if (!OldIds.IsMatch(SharedFile.ReadAllText(f.FullName))) continue;
+                f.Delete();
+                dropped++;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+        return dropped;
     }
 
     // a game that dropped is dead by the time its restart reads these, and may wait a good while for its turn

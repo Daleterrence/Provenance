@@ -142,7 +142,7 @@ static void handle_delete(BYTE *b, int slot, const pol_handle *h)
 static void handle_order(BYTE *b, char *p)
 {
     BYTE had[256], has[256], now[64];
-    char in_use[64], named[64], k[17], *ix, *ck, *ov;
+    char in_use[64], named[64], *ix, *ck, *ov;
     pol_chr c;
     int n = 0, total = 0, same = 1, packed = 1, idx, val, r;
     memset(named, 0, sizeof named);
@@ -160,8 +160,7 @@ static void handle_order(BYTE *b, char *p)
             return;
         }
         if (!in_use[idx] || !peers_get_chr(b, idx, &c)) { handle_fail("failed:list changed"); return; }
-        peers_chr_key(&c, k);
-        if (lstrcmpA(k, ck) != 0) { handle_fail("failed:list changed"); return; }
+        if (!peers_chr_is(&c, ck)) { handle_fail("failed:list changed"); return; }
         named[idx] = 1;
         g_hord.idx[n] = idx;
         g_hord.old[n] = now[idx];

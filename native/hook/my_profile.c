@@ -329,15 +329,11 @@ static int my_profile_chars(BYTE *b, me_chr *out, const char **from)
     }
     return n;
 }
-static void my_profile_chr_key(const me_chr *c, char k[25])
-{
-    wsprintfA(k, "%08x%08x%08x", c->ctsid, c->lo, c->hi);
-}
 static void my_profile_chars_json(BYTE *b, jw *w)
 {
     me_chr ch[8];
     pol_chr c;
-    char k[25];
+    char k[17];
     const char *from;
     int n = my_profile_chars(b, ch, &from), i, j;
     jw_arr(w, "characters");
@@ -345,7 +341,7 @@ static void my_profile_chars_json(BYTE *b, jw *w)
         int named = 0;
         for (j = 0; j < 64 && !named; j++)
             named = peers_get_chr(b, j, &c) && c.ctsid == ch[i].ctsid && c.ctid_lo == ch[i].lo && c.ctid_hi == ch[i].hi;
-        my_profile_chr_key(&ch[i], k);
+        peers_chr_key(ch[i].ctsid, ch[i].lo, ch[i].hi, k);
         jw_obj(w, NULL);
         jw_int(w, "slot", ch[i].slot);
         jw_lit(w, "key", k);
@@ -359,7 +355,7 @@ static void my_profile_chars_json(BYTE *b, jw *w)
 }
 static void my_profile_ffxi_request(BYTE *b)
 {
-    char buf[128], *p, *tok, *key, *sl, want[25];
+    char buf[128], *p, *tok, *key, *sl, want[17];
     const char *from;
     me_chr ch[8];
     pol_handle h;
@@ -389,8 +385,8 @@ static void my_profile_ffxi_request(BYTE *b)
     }
     count = my_profile_chars(b, ch, &from);
     for (i = 0; i < count && i < 8; i++) {
-        my_profile_chr_key(&ch[i], want);
-        if (ch[i].slot == n && lstrcmpA(want, key) == 0) break;
+        peers_chr_key(ch[i].ctsid, ch[i].lo, ch[i].hi, want);
+        if (ch[i].slot == n && want[0] && lstrcmpA(want, key) == 0) break;
     }
     if (i >= count || i >= 8) {
         profiles_ffxiprofile_done("failed:no character");

@@ -1307,7 +1307,7 @@ static int fx_friend_room(void)
     return used < FX_FRIEND_RING && mine < FX_FRIEND_LINES;
 }
 
-/* the app's list of the names it knows, a line each: "w <world id> <name>" and "c <ctsid> <ctid low> <ctid high> <name>" */
+/* the app's list of the names it knows, a line each: "w <world id> <name>" and "c <character key> <name>" */
 static int fx_known_name(const char *key, char *out, int cap)
 {
     static char list[FX_NAMES_MAX + 2];
@@ -1336,20 +1336,27 @@ static int fx_known_name(const char *key, char *out, int cap)
     return 0;
 }
 
+static int fx_name_key(const fx_presence *p, char out[24])
+{
+    char k[17];
+    peers_chr_key(p->ctsid, p->ct_lo, p->ct_hi, k);
+    wsprintfA(out, "c %s ", k);
+    return k[0] != 0;
+}
+
 /* the app finds a new character's name a few seconds after they start. No file, no app to wait for */
 static int fx_name_coming(const fx_presence *p)
 {
     char key[40], who[16];
-    if (!g_fx.names[0] || GetFileAttributesA(g_fx.names) == INVALID_FILE_ATTRIBUTES) return 0;
-    wsprintfA(key, "c %08x %08x %08x ", p->ctsid, p->ct_lo, p->ct_hi);
+    if (!g_fx.names[0] || GetFileAttributesA(g_fx.names) == INVALID_FILE_ATTRIBUTES || !fx_name_key(p, key)) return 0;
     return !fx_known_name(key, who, sizeof who);
 }
 
 static void fx_playing_as(const fx_presence *p, char *text, int cap)
 {
     char key[40], who[16], world[16];
-    wsprintfA(key, "c %08x %08x %08x ", p->ctsid, p->ct_lo, p->ct_hi);
-    fx_known_name(key, who, sizeof who);
+    who[0] = 0;
+    if (fx_name_key(p, key)) fx_known_name(key, who, sizeof who);
     wsprintfA(key, "w %u ", (p->ctsid >> 16) & 0xff);
     fx_known_name(key, world, sizeof world);
     if (!who[0] && !world[0]) return;

@@ -162,7 +162,7 @@ public sealed partial class EditProfileViewModel : ObservableObject, IDisposable
         if (st == "timeout") HookFiles.Discard(_cardPid, HookContract.Requests.MyFfxiProfile);
         var from = _cardFrom;
         EndCardRead();
-        if (st == "done" && snap.FfxiProfile!.Character != card.Character!.Id) st = "failed:no character";
+        if (st == "done" && snap.FfxiProfile!.Character.Key != card.Character!.Key) st = "failed:no character";
         if (st == "done")
         {
             var r = snap.FfxiProfile!;

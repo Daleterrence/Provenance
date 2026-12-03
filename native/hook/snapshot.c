@@ -81,9 +81,7 @@ static void snapshot_friends(BYTE *b, jw *w, const pol_friend *rows, const pol_f
         if (peers_friend_ffxi(a, &cs, &cl, &chi)) {
             jw_obj(w, "game");
             jw_uint(w, "world", (cs >> 16) & 0xff);
-            jw_uint(w, "ctsid", cs);
-            jw_uint(w, "ctidLow", cl);
-            jw_uint(w, "ctidHigh", chi);
+            peers_chr_json(w, cs, cl, chi);
             jw_end(w);
         }
         jw_end(w);
@@ -190,16 +188,12 @@ static void snapshot_social(BYTE *b)
         jw_splice(&w, g_prof_json, lstrlenA(g_prof_json));
     jw_end(&w);
     jw_job(&w, "character", g_ch_token, g_ch_state);
-    jw_uint(&w, "ctsid", g_ch_ctsid);
-    jw_uint(&w, "ctidLow", g_ch_lo);
-    jw_uint(&w, "ctidHigh", g_ch_hi);
+    peers_chr_json(&w, g_ch_ctsid, g_ch_lo, g_ch_hi);
     if (g_ch_json[0] && lstrcmpA(g_ch_state, "done") == 0) jw_splice(&w, g_ch_json, lstrlenA(g_ch_json));
     jw_end(&w);
     jw_job(&w, "ffxiprofile", g_fp_token, g_fp_state);
     jw_int(&w, "slot", g_fp_slot);
-    jw_uint(&w, "ctsid", g_fp_ctsid);
-    jw_uint(&w, "ctidLow", g_fp_lo);
-    jw_uint(&w, "ctidHigh", g_fp_hi);
+    peers_chr_json(&w, g_fp_ctsid, g_fp_lo, g_fp_hi);
     if (g_fp_json[0] && lstrcmpA(g_fp_state, "done") == 0) jw_splice(&w, g_fp_json, lstrlenA(g_fp_json));
     jw_end(&w);
     chat_room_snapshot(b, &w);
