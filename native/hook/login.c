@@ -46,12 +46,15 @@ static void login_notice_read(BYTE *b)
     }
 }
 
+/* SIGN_OUT closes the link on a thread of polcore's own, which needs its turn before pol.exe ends */
+#define SIGN_OUT_SETTLE_MS 250
 static void login_viewer_sign_out(BYTE *b)
 {
     if (pc_has(b, SV_SIGN_OUT_PREPARE)) pc_sign_out_prepare(b, 1);
     if (pc_has(b, SV_SIGN_OUT)) pc_sign_out(b);
     if (pc_has(b, SV_GCHAT_SIGN_OUT)) pc_gchat_sign_out(b);
     group_chat_signed_out();
+    Sleep(SIGN_OUT_SETTLE_MS);
 }
 NORETURN static void login_account_blocked(BYTE *b, const char *what)
 {
