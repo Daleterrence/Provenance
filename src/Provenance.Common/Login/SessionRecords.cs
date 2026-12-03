@@ -101,6 +101,7 @@ public sealed class SessionRecords
 
     public void EndOrphans()
     {
+        var orphans = new List<(string Path, ProcessStamp Game)>();
         foreach (var path in SessionStore.SessionFilePaths())
         {
             // one that won't read may be another copy's mid-replace, so it's never deleted
@@ -115,9 +116,13 @@ public sealed class SessionRecords
                 continue;
             }
             if (s.Played || ownerAlive) continue;
-            EndOrphan(s.Game);
-            FileDelete.Try(path);
+            orphans.Add((path, s.Game));
         }
+        Parallel.ForEach(orphans, o =>
+        {
+            EndOrphan(o.Game);
+            FileDelete.Try(o.Path);
+        });
     }
 
     internal static bool HeldByAnotherCopy(string profileId) => Holder(profileId) is not null;
@@ -144,7 +149,7 @@ public sealed class SessionRecords
 
     private void EndOrphan(ProcessStamp game)
     {
-        if (_ourPol.End(game, afterMs: 3000))
+        if (_ourPol.End(game, graceMs: (int)PolSession.StopGrace.TotalMilliseconds, afterMs: 3000))
             Log.Warning("Ended pol.exe {Pid}: its copy of Provenance ended before the game started", game.Pid);
     }
 }
