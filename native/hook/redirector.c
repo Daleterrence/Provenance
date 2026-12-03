@@ -84,12 +84,29 @@ static ULONGLONG redirector_left(ULONGLONG until)
     return now < until ? until - now : 0;
 }
 
-static int redirector_one_line(const BYTE *p, int n)
+static int redirector_line_end(const BYTE *p, int n)
 {
-    int i;
-    if (n < 2 || p[n - 2] != '\r' || p[n - 1] != '\n') return 0;
-    for (i = 0; i < n - 1; i++) if (p[i] == '\n') return 0;
-    return 1;
+    const BYTE *nl = memchr(p, '\n', (size_t)n);
+    return nl ? (int)(nl - p) + 1 : 0;
+}
+
+/* polcore's link sockets: 8192-byte buffers and a port in 16384-46383 (polcore 0x1000b0b0, 0x1000ec30) */
+static void redirector_like_polcore(SOCKET s)
+{
+    struct sockaddr_in me;
+    int buf = 8192, i;
+    DWORD r = 0;
+    g_ws.setsockopt(s, SOL_SOCKET, SO_SNDBUF, (const char *)&buf, sizeof buf);
+    g_ws.setsockopt(s, SOL_SOCKET, SO_RCVBUF, (const char *)&buf, sizeof buf);
+    memset(&me, 0, sizeof me);
+    me.sin_family = AF_INET;
+    for (i = 0; i < 5; i++) {
+        unsigned short port;
+        if (BCryptGenRandom(NULL, (PUCHAR)&r, sizeof r, BCRYPT_USE_SYSTEM_PREFERRED_RNG) != 0) r = (DWORD)GetTickCount64() + i;
+        port = (unsigned short)(16384 + r % 30000);
+        me.sin_port = (unsigned short)(port >> 8 | port << 8);
+        if (g_ws.bind(s, (struct sockaddr *)&me, sizeof me) == 0 || g_ws.last_error() != WSAEADDRINUSE) return;
+    }
 }
 
 static int redirector_ask(const char *host, unsigned short port, DWORD timeout_ms, BYTE *out, int cap)
@@ -110,17 +127,19 @@ static int redirector_ask(const char *host, unsigned short port, DWORD timeout_m
     sa.sin_family = AF_INET;
     sa.sin_port = (unsigned short)(port >> 8 | port << 8);
     memcpy(&sa.sin_addr, h->h_addr_list[0], 4);
+    redirector_like_polcore(s);
     if (g_ws.ioctlsocket(s, FIONBIO, &nonblocking) != 0) goto fail;
     if (g_ws.connect(s, (struct sockaddr *)&sa, sizeof sa) != 0 && g_ws.last_error() != WSAEWOULDBLOCK) goto fail;
     if (!redirector_connected(s, redirector_left(until)) || g_ws.getpeername(s, (struct sockaddr *)&peer, &len) != 0) goto fail;
-    while (n < cap) {
-        if (!redirector_wait(s, 0, n ? 100 : redirector_left(until))) break;
+    while (n < cap && !redirector_line_end(out, n)) {
+        if (!redirector_wait(s, 0, redirector_left(until))) break;
         got = g_ws.recv(s, (char *)out + n, cap - n, 0);
         if (got <= 0) break;
         n += got;
     }
     g_ws.closesocket(s);
-    return redirector_one_line(out, n) ? n : -1;
+    n = redirector_line_end(out, n);
+    return n >= 2 && out[n - 2] == '\r' ? n : -1;
 fail:
     g_ws.closesocket(s);
     return -1;
