@@ -366,21 +366,57 @@ static void login_ffxi_gate_read(BYTE *b)
     base_log("login: " LOG_CONTENT_IDS "%d valid, %d FFXI\r\n", any, ffxi);
 }
 
+#define LOAD_RETRY_MS 30000
+#define LOAD_TRIES 4
+/* password changed, IP restricted, suspended, unauthorised: no retry for those, anything else gets the viewer's 30s gap and four tries */
+static int login_load_refused(int res)
+{
+    return res == -5332 || res == -5333 || res == -5434 || res == -5441 || res == -5442;
+}
+static void login_loads_wait(BYTE *b)
+{
+    ULONGLONG until = GetTickCount64() + LOAD_RETRY_MS, beat = 0;
+    while (GetTickCount64() < until) {
+        login_loads_stop(b, NULL, 0, NULL, &beat);
+        if (base_owner_gone()) {
+            base_log("login: Provenance ended while waiting to try a list again - logging out and exiting\r\n");
+            login_viewer_sign_out(b);
+            base_end_pol(STOPPED_EXIT);
+        }
+        pc_pump_once(b);
+        Sleep(LOGIN_FRAME_MS);
+    }
+}
+static void login_loads_tries(BYTE *b, struct pending_load *run, int n)
+{
+    struct pending_load again[8];
+    int at[8], i, k, tries;
+    login_run_loads(b, run, n);
+    for (tries = 2; tries <= LOAD_TRIES; tries++) {
+        for (i = 0; i < n; i++)
+            if (login_load_refused(run[i].res)) return;
+        for (k = i = 0; i < n && k < 8; i++)
+            if (run[i].res != 1) { at[k] = i; again[k++] = run[i]; }
+        if (!k) return;
+        for (i = 0; i < k; i++)
+            base_log("login: %s didn't load (%d) - trying again in %ds, try %d of %d\r\n", again[i].name, again[i].res,
+               LOAD_RETRY_MS / 1000, tries, LOAD_TRIES);
+        login_loads_wait(b);
+        login_run_loads(b, again, k);
+        for (i = 0; i < k; i++) run[at[i]] = again[i];
+    }
+}
 static void login_loads(BYTE *b, struct pending_load *run, int n)
 {
-    if (run[0].load != pc_status_load) {
-        login_run_loads(b, run, n);
-        return;
-    }
-    login_run_loads(b, run, 1);
-    if (run[0].res == 1) login_run_loads(b, run + 1, n - 1);
+    login_loads_tries(b, run, 1);
+    if (run[0].res == 1) login_loads_tries(b, run + 1, n - 1);
 }
 static void login_loads_check(BYTE *b, struct pending_load *run, int n)
 {
     char what[48];
     int i;
     for (i = 0; i < n; i++)
-        if (run[i].res <= ACCOUNT_REFUSED_TOP && run[i].res >= ACCOUNT_REFUSED_BOTTOM) {
+        if (login_load_refused(run[i].res)) {
             wsprintfA(what, "load:%s=%d", run[i].name, run[i].res);
             login_account_blocked(b, what);
         }

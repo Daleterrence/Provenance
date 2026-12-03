@@ -132,8 +132,6 @@ static int pc_has(BYTE *b, unsigned off) { return pc_slot(b, off) != NULL; }
 #define NOTHING_FOUND (-0x14cc)
 #define ALREADY_LISTED (-0x1c13)
 #define FRIEND_LIST_FULL (-7188)
-#define ACCOUNT_REFUSED_TOP (-0x1450)      /* a load answered in this range turns the account away (suspended, IP restricted, password changed...) */
-#define ACCOUNT_REFUSED_BOTTOM (-0x154f)
 #define JOB_TIMEOUT_MS 120000
 
 #define SJIS_GETA 0x81ac

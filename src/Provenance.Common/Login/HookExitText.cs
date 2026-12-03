@@ -64,8 +64,6 @@ public static class HookExitText
         DetailsUnreadable => (LoginCodes.DetailsUnreadable, DetailsAgainText),
         AuthRefused { Reason: { } reason } => (LoginCodes.AuthFailed, PolAccountNotices.LogInRefused(reason, region)),
         AuthRefused => (LoginCodes.AuthFailed, RefusedText),
-        // the hook can't tell an outage from a block, both come back in the account range
-        AccountBlocked blocked when PolAccountNotices.ServerProblem(blocked.Notice) is { } outage => (LoginCodes.Unfinished, outage),
         AccountBlocked blocked => (LoginCodes.AccountBlocked, PolAccountNotices.Blocked(blocked.Notice, region, viewerLanguage)),
         ListLoadFailed failed => (LoginCodes.Unfinished, LoadFailedText(failed.List)),
         NoHandle => (LoginCodes.NoPolHandle, NoPolHandleText),

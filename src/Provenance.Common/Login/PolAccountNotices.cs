@@ -110,7 +110,6 @@ public static class PolAccountNotices
             return $"{n.Text} ({n.Code})";
         if (what == "jail")
             return $"This PlayOnline account is restricted. See {JailUrl(region, language)} for details.";
-        if (ServerProblem(what) is { } outage) return outage;
         if (LoadCode(what) is { } code)
             return code switch
             {
@@ -118,7 +117,6 @@ public static class PolAccountNotices
                 -5333 => "Unable to log in to PlayOnline. Logins from this PlayOnline ID are restricted to a specific IP address.",
                 -5332 => "Your PlayOnline password has been changed. Please log in again with the new password.",
                 -5441 or -5442 => "Unauthorized connection to server detected.",
-                >= -5433 and <= -5430 => ConnectionLost,
                 _ => $"PlayOnline turned this account away (code {code}).",
             };
         return "PlayOnline turned this account away.";
@@ -126,11 +124,6 @@ public static class PolAccountNotices
 
     private static int? LoadCode(string what) =>
         what.StartsWith("load:", StringComparison.Ordinal) && int.TryParse(what[(what.IndexOf('=') + 1)..], out var code) ? code : null;
-
-    public static string? ServerProblem(string what) =>
-        LoadCode(what) is -5370 or -5371 or (>= -5438 and <= -5435) ? ServerTroubleText : null;
-
-    public const string ServerTroubleText = "The server may be experiencing problems.";
 
     public static string SessionLost(int reason, PolRegion region = PolRegion.UnitedStates) => reason switch
     {
@@ -145,9 +138,6 @@ public static class PolAccountNotices
         var head = $"Network Connection Error\nPOL-{code:0000}";
         return PolErrors.Text(code, region) is { } text && !text.Contains("%d") ? $"{head}\n{text}" : head;
     }
-
-    private const string ConnectionLost =
-        "Connection terminated or not available. Please try connecting again later or check cables, networking devices, and network settings.";
 
     public const string BadPassword =
         "PlayOnline passwords corresponding to the following are now invalid.\n\n" +

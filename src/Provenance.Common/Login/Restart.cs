@@ -67,7 +67,7 @@ public static class Restart
     public static RestartEnd Judge(int code, int? refusal, string? text) => code switch
     {
         LoginCodes.Stalled or LoginCodes.Offline => RestartEnd.TryAgain,
-        LoginCodes.Unfinished when text is not null && (text == PolAccountNotices.ServerTroubleText || HookExitText.IsLoadFailed(text)) => RestartEnd.TryAgain,
+        LoginCodes.Unfinished when text is not null && HookExitText.IsLoadFailed(text) => RestartEnd.TryAgain,
         LoginCodes.AccountBlocked or LoginCodes.DetailsUnreadable => RestartEnd.GiveAndStop,
         LoginCodes.AuthFailed => refusal switch
         {
