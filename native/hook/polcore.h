@@ -198,6 +198,8 @@ PC_SVC0(int, pc_jailed, SV_JAILED)
 static int pc_jailed_or(BYTE *b, int none) { return pc_has(b, SV_JAILED) ? pc_jailed(b) : none; }
 #define SV_BAD_PASSWORD_FLAG       0x734
 PC_SVC0(int, pc_bad_password_flag, SV_BAD_PASSWORD_FLAG)
+#define SV_LOGIN_CANCEL    0xc9c
+PC_SVC0_V(void, pc_login_cancel, SV_LOGIN_CANCEL)
 #define SV_SIGN_OUT_PREPARE 0xcc0
 PC_SVC1_V(void, pc_sign_out_prepare, SV_SIGN_OUT_PREPARE, int, what)
 #define SV_SIGN_OUT        0xcc4

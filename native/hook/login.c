@@ -133,8 +133,12 @@ static void login_loads_stop(BYTE *b, struct pending_load *items, int n, const U
 {
     int i;
     for (i = 0; i < n; i++) if (items[i].write && started[i] && items[i].res == 0) return;
-    if (!login_stop_due(beat)) return;
-    base_log(LOG_STOP_REQUESTED " during profile load - logging out and exiting, the game wasn't started\r\n");
+    if (login_stop_due(beat))
+        base_log(LOG_STOP_REQUESTED " during profile load - logging out and exiting, the game wasn't started\r\n");
+    else if (base_owner_gone())
+        base_log("login: Provenance ended during profile load - logging out and exiting, the game wasn't started\r\n");
+    else
+        return;
     for (i = 0; i < n; i++)
         if (items[i].res == 0 && started[i]) pc_cancel_job(b, items[i].ticket);
     {
@@ -381,11 +385,6 @@ static void login_loads_wait(BYTE *b)
     ULONGLONG until = GetTickCount64() + LOAD_RETRY_MS, beat = 0;
     while (GetTickCount64() < until) {
         login_loads_stop(b, NULL, 0, NULL, &beat);
-        if (base_owner_gone()) {
-            base_log("login: Provenance ended while waiting to try a list again - logging out and exiting\r\n");
-            login_viewer_sign_out(b);
-            base_end_pol(STOPPED_EXIT);
-        }
         pc_pump_once(b);
         Sleep(LOGIN_FRAME_MS);
     }
@@ -441,6 +440,22 @@ static void login_auth_turn(BYTE *b)
     pc_pump_once(b);
     Sleep(LOGIN_FRAME_MS);
 }
+#define LOGIN_CANCEL_MS 1000
+static void login_auth_cancel(BYTE *b)
+{
+    ULONGLONG until;
+    if (!pc_has(b, SV_LOGIN_CANCEL)) return;
+    pc_login_cancel(b);
+    until = GetTickCount64() + LOGIN_CANCEL_MS;
+    while (!auth_settled(*pc_auth_state(b)) && GetTickCount64() < until) {
+        pc_pump_once(b);
+        Sleep(LOGIN_FRAME_MS);
+    }
+    if (auth_settled(*pc_auth_state(b)))
+        base_log("login: cancelled, polcore settled at state %u, reason %d\r\n", *pc_auth_state(b), *pc_auth_reason(b));
+    else
+        base_log("login: cancelled, polcore still at state %u after %us\r\n", *pc_auth_state(b), LOGIN_CANCEL_MS / 1000);
+}
 static void login_auth_run(BYTE *b)
 {
     unsigned sm;
@@ -455,10 +470,12 @@ static void login_auth_run(BYTE *b)
         if (auth_settled(sm)) break;
         if (login_stop_due(&beat)) {
             base_log(LOG_STOP_REQUESTED " during login - exiting, the game wasn't started\r\n");
+            login_auth_cancel(b);
             base_end_pol(STOPPED_EXIT);
         }
         if (base_owner_gone()) {
             base_log("login: Provenance ended during login - exiting, the game wasn't started\r\n");
+            login_auth_cancel(b);
             base_end_pol(STOPPED_EXIT);
         }
         login_auth_turn(b);
