@@ -264,6 +264,12 @@ static void redirector_start(void)
     redirector_begin(REDIRECTOR_HOST, REDIRECTOR_PORT, REDIRECTOR_ASK_MS, REDIRECTOR_WAIT_MS, REDIRECTOR_LIFE_MS);
 }
 
+static void redirector_await(DWORD ms)
+{
+    if (g_red.state != RED_ASKING || !g_red.answered) return;
+    if (WaitForSingleObject(g_red.answered, ms) != WAIT_OBJECT_0 && redirector_move(RED_ASKING, RED_GONE))
+        base_log("redirector: early ask still going after the wait, polcore asks for itself\r\n");
+}
 static int redirector_aimed(const struct sockaddr *a, int n)
 {
     const struct sockaddr_in *in = (const struct sockaddr_in *)a;
@@ -277,12 +283,9 @@ static int redirector_connect(SOCKET s, int (PASCAL *real)(SOCKET, const struct 
     SOCKET served;
     unsigned age;
     int ok, err, len = sizeof me;
-    if (g_red.state == RED_ASKING) {
-        WaitForSingleObject(g_red.answered, g_red.wait_ms);
-        if (redirector_move(RED_ASKING, RED_GONE)) {
-            base_log("redirector: early ask still going, polcore asks for itself\r\n");
-            return 0;
-        }
+    if (g_red.state == RED_ASKING && redirector_move(RED_ASKING, RED_GONE)) {
+        base_log("redirector: early ask still going, polcore asks for itself\r\n");
+        return 0;
     }
     if (g_red.state != RED_READY) return 0;
     age = (unsigned)(GetTickCount64() - g_red.at);

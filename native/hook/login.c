@@ -434,6 +434,7 @@ static void login_loads_check(BYTE *b, struct pending_load *run, int n)
 
 static void login_auth_turn(BYTE *b)
 {
+    if (*pc_auth_state(b) >= AUTH_REDIRECTOR_STATE) redirector_await(g_red.wait_ms);
     pc_pump_once(b);
     Sleep(LOGIN_FRAME_MS);
 }
@@ -484,6 +485,7 @@ static void login_session(BYTE *b, char *id, char *pw)
     };
     unsigned flags;
     int r, rc, jail;
+    redirector_start();
     base_timer_begin();
     pc_session_init(b);
     /* the connect helper returns -2071 without the inet flag */

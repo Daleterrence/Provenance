@@ -174,7 +174,6 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD why, void *r)
         base_log("pol_hook: Windower/Ashita launch id refused\r\n");
         return TRUE;
     }
-    redirector_start();
     if (idn > 0) {
         base_ipc_dir(path);
         wsprintfA(path + lstrlenA(path), IPC_PID_FILE, id);

@@ -520,6 +520,7 @@ static int handle_get(BYTE *b, int slot, pol_handle *h)
 /* POLCON_OPEN's first argument. 3 adds a bind request (states 40 and 41) the viewer's own login doesn't make, 1 doesn't */
 #define CON_TYPE        1
 #define AUTH_START      0x12
+#define AUTH_REDIRECTOR_STATE 0x16
 #define AUTH_IN         30
 #define AUTH_NO_ERROR   0xfffffbee
 static int auth_settled(unsigned st) { return st == AUTH_IN || st == 32 || st == 36 || st == 39; }
