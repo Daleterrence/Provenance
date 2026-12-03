@@ -327,15 +327,8 @@ static int redirector_connect(SOCKET s, int (PASCAL *real)(SOCKET, const struct 
         g_ws.closesocket(g_red.listener);
         g_red.listener = INVALID_SOCKET;
         SetEvent(g_red.done);
-        /* Winsock only says a socket can connect again after these three. For the rest polcore gets the error, and
-           the one it retries on with a new socket (address in use) comes back here and goes to the redirector */
-        if (err == WSAECONNREFUSED || err == WSAENETUNREACH || err == WSAETIMEDOUT) {
-            base_log("redirector: connect to the early answer failed (%d), polcore asks for itself\r\n", err);
-            return 0;
-        }
-        base_log("redirector: connect to the early answer failed (%d), polcore gets that\r\n", err);
-        g_ws.set_last_error(err);
-        return 1;
+        base_log("redirector: connect to the early answer failed (%d), polcore asks for itself\r\n", err);
+        return 0;
     }
     if (g_ws.getsockname(s, (struct sockaddr *)&me, &len) != 0) me.sin_port = 0;
     ok = redirector_serve(g_red.listener, me.sin_port, g_red.answer, g_red.len, g_red.serve_ms, &served);
