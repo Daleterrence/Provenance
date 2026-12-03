@@ -441,6 +441,7 @@ static void login_auth_turn(BYTE *b)
     Sleep(LOGIN_FRAME_MS);
 }
 #define LOGIN_CANCEL_MS 1000
+#define LINK_CONNECT_LIMIT_MS 30000
 static void login_auth_cancel(BYTE *b)
 {
     ULONGLONG until;
@@ -460,7 +461,7 @@ static void login_auth_run(BYTE *b)
 {
     unsigned sm;
     int last = -1;
-    ULONGLONG beat = 0;
+    ULONGLONG beat = 0, chat_since = 0;
     for (;;) {
         sm = *pc_auth_state(b);
         if (sm != (unsigned)last) {
@@ -468,6 +469,13 @@ static void login_auth_run(BYTE *b)
             base_log(LOG_AUTH_STATE "%u res=%d err=%08x\r\n", sm, *pc_auth_result(b), *pc_auth_error(b));
         }
         if (auth_settled(sm)) break;
+        if (sm != AUTH_CHAT_LINK) chat_since = 0;
+        else if (!chat_since) chat_since = GetTickCount64();
+        else if (GetTickCount64() - chat_since >= LINK_CONNECT_LIMIT_MS) {
+            base_log("login: no chat link after %us - cancelling\r\n", LINK_CONNECT_LIMIT_MS / 1000);
+            login_auth_cancel(b);
+            break;
+        }
         if (login_stop_due(&beat)) {
             base_log(LOG_STOP_REQUESTED " during login - exiting, the game wasn't started\r\n");
             login_auth_cancel(b);

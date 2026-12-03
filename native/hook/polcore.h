@@ -523,6 +523,7 @@ static int handle_get(BYTE *b, int slot, pol_handle *h)
 #define CON_TYPE        1
 #define AUTH_START      0x12
 #define AUTH_REDIRECTOR_STATE 0x16
+#define AUTH_CHAT_LINK  0x17
 #define AUTH_IN         30
 #define AUTH_NO_ERROR   0xfffffbee
 static int auth_settled(unsigned st) { return st == AUTH_IN || st == 32 || st == 36 || st == 39; }
