@@ -17,7 +17,9 @@ public static class Restart
 {
     public static readonly TimeSpan Settled = TimeSpan.FromMinutes(10);
 
-    public static TimeSpan Delay(int goesBefore) => TimeSpan.FromMinutes(goesBefore switch { <= 0 => 0, 1 => 1, 2 => 2, _ => 5 });
+    // after a POL link reset the server can still hold the old session, and a login straight onto it gets -201
+    public static TimeSpan Delay(int goesBefore, string? error = null) =>
+        TimeSpan.FromMinutes(goesBefore switch { <= 0 when error == "POL-2059" => 1, <= 0 => 0, 1 => 1, 2 => 2, _ => 5 });
 
     public static int QuickDropsAfter(RestartRecord was, DateTime nowUtc) =>
         nowUtc - was.Game.StartUtc < Settled ? was.QuickDrops + 1 : 0;
