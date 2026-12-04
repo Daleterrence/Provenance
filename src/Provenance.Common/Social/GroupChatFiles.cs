@@ -25,8 +25,7 @@ public sealed record GroupChatSnapshot(HookJob Job, string Group, long LineSeq, 
 
 public static class GroupChatFiles
 {
-    // the IRC line polcore builds has to fit 0x200 bytes, past this it drops the line without a word
-    public const int MaxText = 174;
+    public const int MaxText = 100;
 
     public static bool Join(int pid, string token, string group, int slot, string hid) =>
         HookFiles.WriteRequest(pid, HookContract.Requests.GroupChatJoin, token, group, slot, hid);

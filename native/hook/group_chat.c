@@ -1,5 +1,5 @@
 #define GC_LINES 256
-#define GC_TEXT_MAX 174       /* NOTICE #XXL<16 hex> :<base64> has to fit polcore's 0x200 byte line, past that it drops it */
+#define GC_TEXT_MAX 100       /* characters, where the viewer's box stops */
 #define GC_GIVE_UP_MS 30000
 #define GC_SEND_MS 30000
 

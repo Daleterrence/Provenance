@@ -280,7 +280,11 @@ public sealed partial class GroupChatViewModel : ObservableObject
     {
         var text = PolCharacters.Keep(Compose.Trim().Replace("\r", "").Replace('\n', ' '), newlines: false).Trim();
         if (text.Length == 0 || _social.Session.Pid is not { } pid) return;
-        if (text.Length > GroupChatFiles.MaxText) text = text[..GroupChatFiles.MaxText];
+        if (text.Length > GroupChatFiles.MaxText)
+        {
+            ComposeNote = HookFailures.TooLongForLine;
+            return;
+        }
         var token = HookFiles.NewToken();
         if (!GroupChatFiles.Send(pid, token, text))
         {
@@ -296,6 +300,11 @@ public sealed partial class GroupChatViewModel : ObservableObject
     }
 
     public ComposeRules ComposeRules => _rules ??= new() { SingleLine = true, MaxChars = GroupChatFiles.MaxText, Filter = FilterInput };
+
+    partial void OnComposeChanged(string value)
+    {
+        if (ComposeNote == HookFailures.TooLongForLine && value.Trim().Length <= GroupChatFiles.MaxText) ComposeNote = "";
+    }
     private ComposeRules? _rules;
 
     public string FilterInput(string text)
@@ -443,9 +452,9 @@ public sealed partial class GroupChatViewModel : ObservableObject
         }
         else if (done != "sent")
         {
+            if (Compose.Length == 0) Compose = text;
             ComposeNote = done == "failed:characters" ? HookFailures.GroupChat.Characters
                 : HookFailures.ForChatLine(done) ?? _social.Viewer.Text(0x3eba, HookFailures.GroupChat.SendFailed);
-            if (Compose.Length == 0) Compose = text;
         }
         _sentLine = null;
         SendCommand.NotifyCanExecuteChanged();
