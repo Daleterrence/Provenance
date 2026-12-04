@@ -294,5 +294,5 @@ static void chat_frame_say(BYTE *b, const WCHAR *text, WCHAR *w, int cap)
     n = lstrlenW(w);
     lstrcpynW(w + n, text, cap - n);
 }
-/* PRIVMSG #room :frame has to fit polcore's 0x200 with its checksum and the line end */
-static int chat_frame_fits(int frameBytes) { return 8 + lstrlenA(g_cr_room) + 2 + frameBytes + 2 + 8 <= 0x200; }
+/* from 0x1fa bytes polcore sends the line with no checksum */
+static int chat_frame_fits(int frameBytes) { return 16 + lstrlenA(g_cr_room) + frameBytes < 0x1fa; }

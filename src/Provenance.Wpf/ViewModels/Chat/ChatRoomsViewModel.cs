@@ -432,6 +432,13 @@ public sealed partial class ChatRoomsViewModel : ObservableObject, IDisposable
     private ComposeRules? _rules;
     private const int MaxRoomIrc = 63;
 
+    partial void OnComposeChanged(string value)
+    {
+        var t = value.Trim();
+        if (SendNote == HookFailures.TooLongForLine && t.Length <= ChatRoomFiles.MaxTextLength && ShiftJis.ByteCount(t) <= ComposeRules.MaxBytes!())
+            SendNote = "";
+    }
+
     public string FilterInput(string text)
     {
         var kept = PolCharacters.Keep(text, newlines: false, out bool dropped);
@@ -677,9 +684,9 @@ public sealed partial class ChatRoomsViewModel : ObservableObject, IDisposable
 
     private void FinishSend(string done, string text)
     {
+        if (done == "failed:too long" && Compose.Length == 0) Compose = text;
         if (done != "sent")
             SendNote = HookFailures.ForChatLine(done) ?? HookFailures.ChatCommError;
-        if (done == "failed:too long" && Compose.Length == 0) Compose = text;
         SendCommand.NotifyCanExecuteChanged();
     }
 

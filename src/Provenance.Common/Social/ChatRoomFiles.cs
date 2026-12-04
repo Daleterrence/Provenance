@@ -20,12 +20,12 @@ public static class ChatRoomFiles
     public const int MaxNameBytes = 15, MaxPasswordLength = 23, MaxTextLength = 400, PageSize = 100;
     public const int MaxRoomName = 30, MaxNewPassword = 16, MinOccupancy = 2, MaxOccupancy = 20, DefaultOccupancy = 10;
 
-    // polcore's line is 0x200 bytes, minus what goes around the text (as Shift-JIS):
-    //   "PRIVMSG <room> :", checksum and line end   20 + the room's name
+    // polcore only writes a line's checksum under 0x1fa bytes, and around the text (as Shift-JIS) go:
+    //   "PRIVMSG <room> :", checksum and line end   16 + the room's name
     //   type, emoticon and colour                   6
     //   chat name, a tab and the language           name + 3
     public static int MaxTextBytes(string room, string chatName) =>
-        0x200 - (20 + room.Length) - (9 + ShiftJis.ByteCount(chatName));
+        Math.Min(MaxTextLength, 0x1f9 - (16 + room.Length) - (9 + ShiftJis.ByteCount(chatName)));
 
     public static string LinesPathForPid(int pid) => HookFiles.PathFor(pid, HookContract.Files.ChatRoom);
 

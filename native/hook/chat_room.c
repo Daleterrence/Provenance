@@ -286,7 +286,7 @@ static void chat_room_send_request(BYTE *b)
     lstrcpynA(g_cr_stok, tok, sizeof g_cr_stok);
     if (g_s.cr_st != CR_IN || !g_s.cr_open || g_s.cr_leave) { chat_room_send_state("failed:not in a room"); return; }
     if (!text[0]) { chat_room_send_state("failed:empty"); return; }
-    if ((n = MultiByteToWideChar(CP_UTF8, 0, text, -1, t, 0x200)) <= 1 || n - 1 > CR_TEXT_MAX) {
+    if (MultiByteToWideChar(CP_UTF8, 0, text, -1, t, 0x200) <= 1 || pc_wide_to_sjis(b, NULL, t, SJIS_GETA) > CR_TEXT_MAX) {
         chat_room_send_state("failed:too long");
         return;
     }
