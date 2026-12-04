@@ -166,7 +166,7 @@ public sealed partial class FriendProfileViewModel : ObservableObject
         {
             "failed:no profile" => HookFailures.Profile.None,
             // -0x14cc, which the viewer calls a hidden profile
-            "failed:-5324" => _social.Viewer.Text(0x4ab4, "Profile of %s's handle is hidden.").Replace("%s", _social.Viewer.Filtered(_login.ProfileFor)),
+            "failed:-5324" => _social.Viewer.Text(0x4ab6, "Selected profile is hidden."),
             _ => ProfileFailText(st),
         }, st is not ("failed:no profile" or "failed:-5324"));
     }
