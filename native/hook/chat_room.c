@@ -412,6 +412,7 @@ static void chat_room_join_request(BYTE *b)
         chat_room_join_refused("failed:bad request");
         return;
     }
+    if (chat_name_blocked(b, g_cr_nick)) { chat_room_join_refused("failed:blocked chat name"); return; }
     if (chat_frame_session(b) < 0) { chat_room_join_refused("failed:no chat"); return; }
     if (haskey[0] && (!pw || !chat_room_key_ok(g_cr_key))) { chat_room_join_refused("failed:no password"); return; }
     if (!haskey[0]) g_cr_key[0] = 0;
@@ -460,12 +461,14 @@ static void chat_room_create_request(BYTE *b)
         chat_room_join_refused("failed:bad request");
         return;
     }
+    if (chat_name_blocked(b, g_cr_nick)) { chat_room_join_refused("failed:blocked chat name"); return; }
     n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, name, -1, w, 0x40);
     for (int i = 0; n > 0 && w[i]; i++) {
         if (w[i] < 0x20 || w[i] == 0x7f) n = 0;
         else if (w[i] != L' ' && w[i] != 0x3000) any = 1;
     }
     if (n < 2 || n > 31 || !any || (n = chat_frame_sjis_exact(b, w, sj, 61)) < 1) { chat_room_join_refused("failed:bad name"); return; }
+    if (chat_name_blocked(b, w)) { chat_room_join_refused("failed:blocked name"); return; }
     if ((s = chat_frame_session(b)) < 0) { chat_room_join_refused("failed:no chat"); return; }
     if (haskey[0] && (!pw || !chat_room_new_key_ok(g_cr_key))) { chat_room_join_refused("failed:no password"); return; }
     if (!haskey[0]) g_cr_key[0] = 0;

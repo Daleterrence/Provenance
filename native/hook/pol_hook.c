@@ -29,6 +29,7 @@
 #include "my_profile.c"
 #include "chat_frames.c"
 #include "chat_lists.c"
+#include "chat_names.c"
 #include "chat_room.c"
 #include "chat_room_master.c"
 #include "group_chat.c"

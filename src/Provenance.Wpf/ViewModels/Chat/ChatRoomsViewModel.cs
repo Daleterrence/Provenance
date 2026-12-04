@@ -617,6 +617,8 @@ public sealed partial class ChatRoomsViewModel : ObservableObject, IDisposable
             "failed:handle changing" => HookFailures.ChatRooms.JoinHandleChanging,
             "failed:busy" => HookFailures.Busy,
             "failed:bad name" => HookFailures.ChatRooms.BadName,
+            "failed:blocked name" => _social.Viewer.Text(0x4fa9, HookFailures.ChatRooms.BadName),
+            "failed:blocked chat name" => _social.Viewer.Text(0x4faa, HookFailures.ChatRooms.BadChatName),
             _ => HookFailures.ChatCommError,
         };
         BackToLobby();
