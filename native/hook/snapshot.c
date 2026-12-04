@@ -187,10 +187,6 @@ static void snapshot_social(BYTE *b)
     if (g_prof_json && g_prof_json[0] && lstrcmpA(g_s.prof_state, "done") == 0)
         jw_splice(&w, g_prof_json, lstrlenA(g_prof_json));
     jw_end(&w);
-    jw_job(&w, "character", g_ch_token, g_ch_state);
-    peers_chr_json(&w, g_ch_ctsid, g_ch_lo, g_ch_hi);
-    if (g_ch_json[0] && lstrcmpA(g_ch_state, "done") == 0) jw_splice(&w, g_ch_json, lstrlenA(g_ch_json));
-    jw_end(&w);
     jw_job(&w, "ffxiprofile", g_fp_token, g_fp_state);
     jw_int(&w, "slot", g_fp_slot);
     peers_chr_json(&w, g_fp_ctsid, g_fp_lo, g_fp_hi);

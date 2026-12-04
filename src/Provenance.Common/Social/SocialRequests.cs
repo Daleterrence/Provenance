@@ -100,9 +100,6 @@ public static class SocialRequests
     public static bool SetComment(int pid, string token, string text) =>
         HookFiles.WriteRequest(pid, HookContract.Requests.Comment, token, Pol(text));
 
-    public static bool RequestCharacter(int pid, string token, CharacterId id) =>
-        HookFiles.WriteRequest(pid, HookContract.Requests.Character, token, id.Key);
-
     public static bool RequestFfxiProfile(int pid, string token, int friendRow, string friendKey, int slot) =>
         HookFiles.WriteRequest(pid, HookContract.Requests.FfxiProfile, token, friendRow, friendKey, slot);
 

@@ -66,8 +66,6 @@ public static class SocialSnapshotFiles
                 GroupList = Arr(root, "groupList", ReadGroup),
                 GroupJob = Job(root, "group"),
                 MeJob = Job(root, "me"),
-                CharacterJob = Job(root, "character"),
-                Character = ReadCharacter(Obj(root, "character")),
                 FfxiProfileJob = ffxiJob,
                 FfxiProfile = ffxiJob.State == "done" ? ReadFfxiProfile(Obj(root, "ffxiprofile")) : null,
                 Handles = Arr(root, "handles", h => new PolHandle(Int(h, "slot", -1), Str(h, "name"), Str(h, "key"),
@@ -140,13 +138,6 @@ public static class SocialSnapshotFiles
 
     private static PolFriendGame? ReadGame(JsonElement g) =>
         g.ValueKind == JsonValueKind.Object && ReadCharacterId(g) is { } id ? new PolFriendGame((int)Long(g, "world"), id) : null;
-
-    private static PolCharacterLookup? ReadCharacter(JsonElement c) =>
-        c.ValueKind == JsonValueKind.Object
-            ? new PolCharacterLookup(ReadCharacterId(c) ?? default, Str(c, "name").Trim(),
-                                     FieldState(c, "nameState"), (PrivacyLevel)Long(c, "level"), Str(c, "worldName"),
-                                     (int)Long(c, "zoneId"), FieldState(c, "zoneIdState"))
-            : null;
 
     public static PolStoredLines? ParseStore(string json)
     {

@@ -28,7 +28,6 @@ public static class HookLimits
     public static readonly TimeSpan MyProfileRename = HookRename + TimeSpan.FromSeconds(20);
     public static readonly TimeSpan HandleUntaken = PolcoreJob + TimeSpan.FromSeconds(10);
     public static readonly TimeSpan HandleWorking = PolcoreJob + TimeSpan.FromSeconds(50);
-    public static readonly TimeSpan CharacterLookup = PolcoreJob + TimeSpan.FromSeconds(30);
     public static readonly TimeSpan ChatLine = HookChatAnswer + TimeSpan.FromSeconds(5);
     public static readonly TimeSpan ChatMaster = HookChatAnswer + TimeSpan.FromSeconds(10);
     public static readonly TimeSpan GroupChatLine = HookGroupChat + TimeSpan.FromSeconds(5);

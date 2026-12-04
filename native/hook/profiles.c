@@ -421,17 +421,14 @@ typedef struct ffxi_read {
     unsigned __int64 ctid;
     void (*build)(BYTE *b, pdb_rec *rec);
 } ffxi_read;
-static DWORD g_ch_ctsid, g_ch_lo, g_ch_hi;
-static char g_ch_token[48], g_ch_state[32] = "", g_ch_json[0x400];
 static DWORD g_fp_ctsid, g_fp_lo, g_fp_hi;
 static int g_fp_slot = -1;
 static char g_fp_token[48], g_fp_state[32] = "", g_fp_json[0x400];
 
-static void profiles_character_text(BYTE *b, pdb_rec *rec, const char *name, char *js, int cap, BYTE *level)
+static void profiles_character_text(BYTE *b, pdb_rec *rec, const char *name, char *js, int cap)
 {
     pdb_item *it = profile_db_get(b, g_ch_pib, name, rec);
     char raw[0x40] = "";
-    if (level) *level = it ? it->level : 0;
     if (it && (it->flags & 1) && it->v.str && !IsBadStringPtrA(it->v.str, sizeof raw + 1))
         json_sjis_copy(raw, it->v.str, sizeof raw);
     json_pol(b, raw, 0x80, js, cap);
@@ -442,45 +439,6 @@ static int profiles_num_field_ok(BYTE *b, pdb_schema *s, const char *name)
     const pdb_field *f = profile_db_field(s, name, &idx);
     return f && f->type == 3 && pc_pdb_field_index(b, s, name) == idx;
 }
-static void profiles_character_build(BYTE *b, pdb_rec *rec)
-{
-    char nm[0x100], wn[0x100];
-    BYTE lv = 0;
-    int st, zst = PV_NOTSET, zone = 0;
-    pdb_item *zi;
-    profiles_character_text(b, rec, "z_name", nm, sizeof nm, &lv);
-    st = rec->level < 1 ? 1 : strcmp(nm, "\"\"") == 0 ? 2 : 0;
-    profiles_character_text(b, rec, "z_worldname", wn, sizeof wn, NULL);
-    if (rec->level < 1) zst = PV_PRIVATE;
-    else if (profiles_num_field_ok(b, g_ch_pib, "z_zoneid") && (zi = profile_db_get(b, g_ch_pib, "z_zoneid", rec)) != NULL &&
-             (zi->flags & 1)) {
-        zst = PV_OK;
-        zone = (int)(short)zi->v.u16;
-    }
-    jw w = {0};
-    jw_raw(&w, "name", st == 1 ? "\"\"" : nm);
-    jw_int(&w, "nameState", st);
-    jw_uint(&w, "level", rec->level);
-    jw_raw(&w, "worldName", wn);
-    jw_int(&w, "zoneId", zone);
-    jw_int(&w, "zoneIdState", zst);
-    jw_fit(&w, g_ch_json, sizeof g_ch_json, "character");
-    jw_free(&w);
-    base_log("character: record level %u, name level %u, state %d\r\n", rec->level, lv, st);
-}
-static int profiles_ffxi_friend_on(BYTE *b, const char *key, DWORD *ctsid, DWORD *lo, DWORD *hi)
-{
-    char k[17];
-    for (int i = 0; i < 200; i++) {
-        const pol_friend *a = pc_friend_row(b, i);
-        if (IsBadReadPtr(a, sizeof *a)) break;
-        if (!pc_friend_valid(a) || !peers_friend_ffxi(a, ctsid, lo, hi)) continue;
-        peers_chr_key(*ctsid, *lo, *hi, k);
-        if (k[0] && lstrcmpA(k, key) == 0) return 1;
-    }
-    return 0;
-}
-
 static const char *const g_fp_nums[][2] = {
     { "z_countryid", "countryId" }, { "z_zoneid", "zoneId" }, { "z_jobid", "jobId" }, { "z_joblevel", "jobLevel" },
     { "z_raceid", "raceId" },
@@ -499,8 +457,8 @@ static void profiles_ffxiprofile_build(BYTE *b, pdb_rec *rec)
     int priv = rec->level < 1, i, st;
     char kn[40];
     jw w = {0};
-    profiles_character_text(b, rec, "z_name", nm, sizeof nm, NULL);
-    profiles_character_text(b, rec, "z_worldname", wn, sizeof wn, NULL);
+    profiles_character_text(b, rec, "z_name", nm, sizeof nm);
+    profiles_character_text(b, rec, "z_worldname", wn, sizeof wn);
     jw_uint(&w, "level", rec->level);
     jw_raw(&w, "name", priv ? "\"\"" : nm);
     jw_int(&w, "nameState", priv ? PV_PRIVATE : strcmp(nm, "\"\"") ? PV_OK : PV_NOTSET);
@@ -561,40 +519,12 @@ static void ffxi_read_pump(BYTE *b, ffxi_read *r, int ctl, void (*request)(BYTE 
     r->build(b, (pdb_rec *)j->rec);
     j->done("done");
 }
-static void profiles_character_done(const char *state);
 static void profiles_ffxiprofile_done(const char *state);
-static ffxi_read g_ch_read = { { .job = -1, .state = g_ch_state, .cap = sizeof g_ch_state, .done = profiles_character_done,
-                                 .start = ffxi_read_start, .last_read = 2 },
-                               "character", 0, &g_ch_ctsid, &g_ch_lo, &g_ch_hi, 0, profiles_character_build };
 static ffxi_read g_fp_read = { { .job = -1, .state = g_fp_state, .cap = sizeof g_fp_state, .done = profiles_ffxiprofile_done,
                                  .start = ffxi_read_start, .last_read = 2 },
                                "ffxiprofile", 1, &g_fp_ctsid, &g_fp_lo, &g_fp_hi, 0, profiles_ffxiprofile_build };
-static void profiles_character_done(const char *state) { ffxi_read_done(&g_ch_read, state); }
 static void profiles_ffxiprofile_done(const char *state) { ffxi_read_done(&g_fp_read, state); }
-static void profiles_character_abandon(BYTE *b) { db_job_abandon(b, &g_ch_read.j); }
 static void profiles_ffxiprofile_abandon(BYTE *b) { db_job_abandon(b, &g_fp_read.j); }
-
-static void profiles_character_request(BYTE *b)
-{
-    char buf[128], *p, *tok, *key;
-    if (!hold_db_free() || profile_db_user_waiting()) return;
-    if (requests_take(REQ_CHARACTER, buf, sizeof buf) < 0) return;
-    g_s.db_last = GetTickCount64();
-    p = buf;
-    tok = requests_line(&p);
-    lstrcpynA(g_ch_token, tok, sizeof g_ch_token);
-    g_ch_json[0] = 0;
-    g_ch_ctsid = g_ch_lo = g_ch_hi = 0;
-    key = requests_line(&p);
-    if (lstrlenA(key) != 16) { profiles_character_done("failed:bad request"); return; }
-    if (!profiles_ffxi_friend_on(b, key, &g_ch_ctsid, &g_ch_lo, &g_ch_hi)) {
-        g_ch_ctsid = g_ch_lo = g_ch_hi = 0;
-        profiles_character_done("failed:not playing"); return;
-    }
-    if (!profiles_character_load_pib(b)) { profiles_character_done("failed:no schema"); return; }
-    ffxi_read_go(b, &g_ch_read);
-}
-static void profiles_character_pump(BYTE *b, int ctl) { ffxi_read_pump(b, &g_ch_read, ctl, profiles_character_request); }
 
 static void profiles_ffxiprofile_request(BYTE *b)
 {

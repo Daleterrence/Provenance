@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Provenance.Common.Hook;
 using Provenance.Common.IO;
@@ -8,14 +9,17 @@ using Serilog;
 
 namespace Provenance.Common.Social;
 
-// Heard is a name from the search server for a character whose profile gives none. Only the game's chat lines use it
-public sealed record KnownCharacter(string Name, string Why = "", string Heard = "");
+public sealed record KnownCharacter(string Name, string Why = "", string Heard = "")
+{
+    [JsonIgnore] public string Shown => Name.Length > 0 ? Name : Heard;
+}
 
 public sealed class CharacterNames
 {
     private const int Version = 2;
     private readonly string? _path;
     private readonly Dictionary<string, KnownCharacter> _known = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _changed = new(StringComparer.Ordinal);
     private (DateTime, long) _fileWas;
     private readonly bool _forHook;
 
@@ -78,10 +82,10 @@ public sealed class CharacterNames
         if (c.Heard.Length == 0 && was is { Heard.Length: > 0 }) c = c with { Heard = was.Heard };
         if (c == was) return;
         _known[key] = c;
+        _changed.Add(key);
         Save();
     }
 
-    // only ever fills in Heard, never the shown name, as only the profile says whether that's private
     public bool Learn(string key, string? name)
     {
         if (name is null || !Plain.IsMatch(name)) return false;
@@ -102,24 +106,18 @@ public sealed class CharacterNames
         var info = new FileInfo(_path);
         var now = info.Exists ? (info.LastWriteTimeUtc, info.Length) : default;
         if (now == _fileWas) return false;
-        int had = _known.Count;
         if (Read(_path, out bool old) is not { } read) return false;
         _fileWas = now;
-        foreach (var (key, c) in read) _known.TryAdd(key, c);
+        bool moved = false;
+        foreach (var (key, c) in read)
+        {
+            if (_changed.Contains(key) || Get(key) == c) continue;
+            _known[key] = c;
+            moved = true;
+        }
         if (old) Save();
-        return _known.Count != had;
+        return moved;
     }
-
-    // other error codes and an empty name aren't kept, nobody's seen what those mean for an FFXI profile yet
-    public static KnownCharacter? FromAnswer(string state, PolCharacterLookup? r) => state switch
-    {
-        "done" when r is { NameState: ProfileFieldState.Shown, Name.Length: > 0 } => new(r.Name),
-        "done" when r is { NameState: ProfileFieldState.Private } => new("", "private"),
-        // -0x14cc, the viewer's "Selected profile is hidden."
-        "failed:-5324" => new("", "private"),
-        "failed:no profile" => new("", "not found"),
-        _ => null,
-    };
 
     public static KnownCharacter? FromProfile(PolFfxiProfile r) =>
         r is { NameState: ProfileFieldState.Shown, Name.Length: > 0 } ? new(r.Name)
@@ -164,10 +162,11 @@ public sealed class CharacterNames
                 Log.Warning("Character names: {Line}", $"{Path.GetFileName(_path)} couldn't be read to add to it, so it's left as it is");
                 return;
             }
-            foreach (var (key, c) in _known) all[key] = c;
+            foreach (var key in _changed) all[key] = _known[key];
             Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
             AtomicFile.Write(_path, JsonSerializer.Serialize(new Saved { Version = Version, Check = CharacterKeys.NamesCheck, Characters = all }));
-            foreach (var (key, c) in all) _known.TryAdd(key, c);
+            _changed.Clear();
+            foreach (var (key, c) in all) _known[key] = c;
             var info = new FileInfo(_path);
             _fileWas = (info.LastWriteTimeUtc, info.Length);
             TellHook();

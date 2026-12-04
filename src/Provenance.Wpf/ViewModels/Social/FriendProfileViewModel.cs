@@ -38,7 +38,7 @@ public sealed partial class FriendProfileViewModel : ObservableObject
     private sealed class PerLogin
     {
         public readonly HookJobWatch Profile = new(), Ffxi = new();
-        public string ProfileKey = "", ProfileFor = "";
+        public string ProfileKey = "", ProfileFor = "", PlayingKey = "";
         public int ProfileRow = -1;
         public PolProfile? HandleProfile;
         public PolFfxiProfile? CharacterShown;
@@ -74,6 +74,7 @@ public sealed partial class FriendProfileViewModel : ObservableObject
             return;
         }
         var token = _login.Profile.Begin(HookLimits.Profile, _social.Now);
+        _login.PlayingKey = _social.PlayingCharacterKey(f.Key);
         Loading = true;
         Note.Show("Loading the profile from PlayOnline...");
         if (SocialRequests.RequestProfile(pid, token, f.Row, f.Key)) return;
@@ -160,6 +161,7 @@ public sealed partial class FriendProfileViewModel : ObservableObject
             HandleProfileArrived(snap.Profile!);
             return;
         }
+        if (st == "failed:-5324") _social.MarkPlayingHidden(_login.PlayingKey);
         Note.Set(st switch
         {
             "failed:no profile" => HookFailures.Profile.None,
@@ -214,7 +216,8 @@ public sealed partial class FriendProfileViewModel : ObservableObject
             ? _social.Avatars.ProfilePicture(row.ProfilePictureId) : _social.Avatars.NoProfilePicture;
 
     private string TabLabel(string characterKey) =>
-        !_social.IsAnonFriend(_login.ProfileKey) && _social.CharacterNames.Get(characterKey) is { Name.Length: > 0 } known ? _social.Viewer.Filtered(known.Name) : FfxiProfileText.Title;
+        !_social.IsAnonFriend(_login.ProfileKey) && _social.CharacterNames.Get(characterKey) is { Why: not "private", Shown.Length: > 0 } known
+            ? _social.Viewer.Filtered(known.Shown) : FfxiProfileText.Title;
 
     [RelayCommand]
     private void SelectTab(ProfileTab? tab)
@@ -290,8 +293,9 @@ public sealed partial class FriendProfileViewModel : ObservableObject
         {
             var r = snap.FfxiProfile!;
             Note.Clear();
-            var known = CharacterNames.FromProfile(r);
-            if (known is not null && _social.CharacterNames.Get(tab.CharacterKey) != known) _social.CharacterNames.Remember(tab.CharacterKey, known);
+            var was = _social.CharacterNames.Get(tab.CharacterKey);
+            var known = CharacterNames.FromProfile(r) ?? (was is { Why: "private" } ? was with { Why = "" } : null);
+            if (known is not null && was != known) _social.CharacterNames.Remember(tab.CharacterKey, known);
             tab.Label = TabLabel(tab.CharacterKey);
             _login.CharacterShown = r with { Slot = tab.Slot };
             ShowCharacterPage(_login.CharacterShown);
@@ -299,6 +303,8 @@ public sealed partial class FriendProfileViewModel : ObservableObject
         }
         if (st == "failed:hidden")
         {
+            _social.CharacterNames.Remember(tab.CharacterKey, new KnownCharacter("", "private"));
+            tab.Label = TabLabel(tab.CharacterKey);
             ShowTabAgain(_login.FfxiFrom);
             Note.Clear();
             _login.PopupAfterApply = _social.Viewer.Text(0x4ab6, "Selected profile is hidden.");

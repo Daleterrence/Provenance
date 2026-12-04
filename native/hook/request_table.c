@@ -36,7 +36,6 @@ static int busy_search(void) { return busy_read(&g_search); }
 static int busy_profile(void) { return busy_read(&g_prof); }
 static int busy_tab(void) { return busy_read(&g_fp_read.j); }
 static int busy_lists(void) { return busy_read(&g_cr); }
-static int busy_character(void) { return g_ch_read.j.step ? JB_DB : 0; }
 static int busy_me(void)
 {
     return (g_me.step ? JB_DB | JB_SWITCH : 0) | (g_me.step >= 3 ? JB_WRITE : 0) | (g_me.step == 3 ? JB_WAIT : 0);
@@ -50,11 +49,11 @@ static const req_row g_requests[] = {
     { REQ_COMMENT, RQ_REFUSE | RQ_ASKED, TOKEN(edit_token), 1, request_fail_edit, NULL, busy_edit },
     { REQ_ANSWER, RQ_REFUSE | RQ_ASKED, TOKEN(send_token), 2, mail_send_fail, NULL, busy_answer },
     { REQ_GROUP, RQ_REFUSE | RQ_ASKED, TOKEN(grp_token), 2, request_fail_group, NULL, busy_group },
-    { REQ_PIC, RQ_REFUSE | RQ_ASKED | RQ_USER, TOKEN(pic_token), 2, request_fail_pic, NULL, busy_pic },
+    { REQ_PIC, RQ_REFUSE | RQ_ASKED, TOKEN(pic_token), 2, request_fail_pic, NULL, busy_pic },
     { REQ_STATUS, RQ_REFUSE | RQ_ASKED, NULL, 0, 0, NULL, NULL, busy_status },
-    { REQ_MYPROFILE, RQ_REFUSE | RQ_USER, TOKEN(me_token), 1, my_profile_done, NULL, busy_me },
-    { REQ_SAVEPROFILE, RQ_REFUSE | RQ_USER, TOKEN(me_token), 1, my_profile_done, NULL, busy_me },
-    { REQ_RENAME, RQ_REFUSE | RQ_USER, TOKEN(me_token), 1, my_profile_done, NULL, busy_me },
+    { REQ_MYPROFILE, RQ_REFUSE, TOKEN(me_token), 1, my_profile_done, NULL, busy_me },
+    { REQ_SAVEPROFILE, RQ_REFUSE, TOKEN(me_token), 1, my_profile_done, NULL, busy_me },
+    { REQ_RENAME, RQ_REFUSE, TOKEN(me_token), 1, my_profile_done, NULL, busy_me },
     { REQ_CHATJOIN, RQ_REFUSE | RQ_SWEPT, NULL, 0, 0, NULL, request_refuse_chatjoin },
     { REQ_CHATSEND, RQ_REFUSE, NULL, 0, 0, NULL, request_refuse_chatsend },
     { REQ_CHATCREATE, RQ_REFUSE | RQ_SWEPT, NULL, 0, 0, NULL, request_refuse_chatcreate },
@@ -64,15 +63,14 @@ static const req_row g_requests[] = {
     { REQ_ACK },
     { REQ_READ },
     { REQ_DELETE_FILES },
-    { REQ_SEARCH, RQ_USER, NULL, 0, 0, NULL, NULL, busy_search },
-    { REQ_PROFILE, RQ_USER, NULL, 0, 0, NULL, NULL, busy_profile },
-    { REQ_CHARACTER, 0, NULL, 0, 0, NULL, NULL, busy_character },
-    { REQ_FFXIPROFILE, RQ_USER, NULL, 0, 0, NULL, NULL, busy_tab },
-    { REQ_MYFFXIPROFILE, RQ_USER, NULL, 0, 0, NULL, NULL, busy_tab },
-    { REQ_CHATZONES, RQ_USER, NULL, 0, 0, NULL, NULL, busy_lists },
-    { REQ_CHATROOMS, RQ_USER, NULL, 0, 0, NULL, NULL, busy_lists },
+    { REQ_SEARCH, 0, NULL, 0, 0, NULL, NULL, busy_search },
+    { REQ_PROFILE, 0, NULL, 0, 0, NULL, NULL, busy_profile },
+    { REQ_FFXIPROFILE, 0, NULL, 0, 0, NULL, NULL, busy_tab },
+    { REQ_MYFFXIPROFILE, 0, NULL, 0, 0, NULL, NULL, busy_tab },
+    { REQ_CHATZONES, 0, NULL, 0, 0, NULL, NULL, busy_lists },
+    { REQ_CHATROOMS, 0, NULL, 0, 0, NULL, NULL, busy_lists },
     { REQ_CHATLEAVE },
-    { REQ_HANDLE, RQ_USER, NULL, 0, 0, NULL, NULL, busy_handle },
+    { REQ_HANDLE, 0, NULL, 0, 0, NULL, NULL, busy_handle },
     { REQ_GROUPCHATLEAVE, RQ_SWEPT },
     { REQ_FULL },
 };

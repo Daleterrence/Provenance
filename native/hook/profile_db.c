@@ -265,8 +265,3 @@ static int profile_db_pfb_value(BYTE *b, pdb_schema *s, pfb_hdr *p, pdb_rec *rec
     }
     return out[0][0] ? PV_OK : PV_NOTSET;
 }
-
-static int profile_db_user_waiting(void)
-{
-    return requests_listed(RQ_USER);
-}

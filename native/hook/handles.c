@@ -147,7 +147,6 @@ static void handles_request(BYTE *b)
     pol_chr c;
     int slot, idx = -1, kind, cur, old = -1, r, n;
     DWORD f;
-    if (g_ch_read.j.step) return;
     if ((n = requests_take(REQ_HANDLE, buf, sizeof buf)) < 0) return;
     p = buf;
     op = requests_line(&p); tok = requests_line(&p);

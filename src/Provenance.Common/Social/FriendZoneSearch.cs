@@ -15,6 +15,7 @@ public sealed class FriendZoneSearch
     private readonly Dictionary<(int World, uint Id), string> _anon = new();
     private readonly Dictionary<(int World, uint Id), string> _owners = new();
     private readonly Dictionary<(int World, uint Id), string> _names = new();
+    private readonly HashSet<(int World, uint Id)> _answered = new();
     private bool _troubled;
     private readonly HashSet<int> _failing = new();
     private readonly Dictionary<(int World, int From), string> _logged = new();
@@ -51,6 +52,7 @@ public sealed class FriendZoneSearch
                 var playing = _rule.Playing();
                 foreach (var key in _areas.Keys.Where(k => !playing.Contains(k)).ToList()) _areas.Remove(key);
                 foreach (var key in _names.Keys.Where(k => !playing.Contains(k)).ToList()) _names.Remove(key);
+                _answered.RemoveWhere(k => !playing.Contains(k));
                 Remember(friends);
             }
             due = _rule.Due(Now);
@@ -96,6 +98,12 @@ public sealed class FriendZoneSearch
             return _anon.ContainsKey(Key(game));
     }
 
+    public bool Answered(PolFriendGame game)
+    {
+        lock (_gate)
+            return _answered.Contains(Key(game));
+    }
+
     internal bool Busy
     {
         get
@@ -124,6 +132,7 @@ public sealed class FriendZoneSearch
             _rule.Reset();
             _areas.Clear();
             _names.Clear();
+            _answered.Clear();
             _logged.Clear();
         }
     }
@@ -234,6 +243,7 @@ public sealed class FriendZoneSearch
         bool moved = false;
         foreach (var id in asked)
         {
+            moved |= _answered.Add((world, id));
             bool had = _areas.TryGetValue((world, id), out var was);
             if (listed.TryGetValue(id, out var entry))
             {

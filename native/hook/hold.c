@@ -73,7 +73,6 @@ static void hold_push_callbacks(BYTE *b)
 static void hold_db_reads_abandon(BYTE *b)
 {
     if (g_prof.step != 0) profiles_profile_abandon(b);
-    if (g_ch_read.j.step != 0) profiles_character_abandon(b);
     if (g_fp_read.j.step != 0) profiles_ffxiprofile_abandon(b);
     if (g_search.step != 0) profiles_search_abandon(b);
 }
@@ -178,7 +177,6 @@ static void hold_turn(BYTE *b, int ctl)
     friends_edit_pump(b, wctl);
     profiles_search_pump(b, wctl);
     profiles_profile_pump(b, wctl);
-    profiles_character_pump(b, wctl);
     profiles_ffxiprofile_pump(b, wctl);
     groups_pump(b, wctl);
     my_profile_pump(b, wctl);

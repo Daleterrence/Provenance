@@ -11,9 +11,6 @@ public sealed record PolFriend(string Name, string Comment, PolStatus Status,
 
 public sealed record PolFriendGame(int World, CharacterId Character);
 
-public sealed record PolCharacterLookup(CharacterId Character, string Name, ProfileFieldState NameState, PrivacyLevel Level,
-                                        string WorldName, int ZoneId = 0, ProfileFieldState ZoneState = ProfileFieldState.NotSet);
-
 public sealed record PolSearchHit(int Index, string Name, int ProfilePictureId, string Key, bool IsFriend)
 {
     public bool IsMe { get; init; }

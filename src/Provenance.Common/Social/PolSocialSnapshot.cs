@@ -60,11 +60,9 @@ public sealed record PolSocialSnapshot(PolStatus MyStatus, string MyHandle, int 
     public IReadOnlyList<PolGroup> GroupList { get; init; } = [];
     public HookJob GroupJob { get; init; } = HookJob.None;
     public HookJob MeJob { get; init; } = HookJob.None;
-    public HookJob CharacterJob { get; init; } = HookJob.None;
-    public PolCharacterLookup? Character { get; init; }
     public HookJob FfxiProfileJob { get; init; } = HookJob.None;
     public PolFfxiProfile? FfxiProfile { get; init; }
-    public bool ProfileServerBusy => SearchJob.State == "searching" || ProfileJob.State == "loading" || CharacterJob.State == "loading" ||
+    public bool ProfileServerBusy => SearchJob.State == "searching" || ProfileJob.State == "loading" ||
                                      FfxiProfileJob.State == "loading" || MeJob.State is "loading" or "saving" ||
                                      PictureJob.State == "saving" ||
                                      Chat is { ZonesJob.State: "searching" } or { RoomsJob.State: "searching" } ||

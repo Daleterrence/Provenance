@@ -392,7 +392,7 @@ public partial class SocialViewModel : ObservableObject, ISocialSession
             foreach (var mid in snap.AnsweredInGame)
                 if (!_login.Answered.Contains(mid)) Answered(mid, ack: false);
             ZoneSearch?.Tick(merged.Friends);
-            Lookups.Seen(merged.Friends);
+            CharacterNames.Refresh();
             RebuildFriends(merged);
             OnlineCount = merged.Friends.Count(f => f.Online && !f.Pending);
             if (_login.RequestedStatus is not null && !_gameWrites.Status)
@@ -654,7 +654,6 @@ public partial class SocialViewModel : ObservableObject, ISocialSession
         GroupChat.SetLog(new GroupChatLog(profileId, storeRoot));
         chat.ExpireSending(TimeSpan.FromMinutes(3));
         StatusPending = false;
-        _lookups?.Reset();
         ZoneSearch?.Reset();
         Profile.Reset();
         Search.Reset();
@@ -1191,7 +1190,6 @@ public partial class SocialViewModel : ObservableObject, ISocialSession
     }
 
     private CharacterNames? _characterNames;
-    private CharacterLookups? _lookups;
 
     internal CharacterNames CharacterNames
     {
@@ -1199,16 +1197,23 @@ public partial class SocialViewModel : ObservableObject, ISocialSession
         set
         {
             _characterNames = value;
-            _lookups = null;
             _login.FriendsDirty = true;
         }
     }
 
-    private CharacterLookups Lookups => _lookups ??= new CharacterLookups(CharacterNames) { Skip = game => ZoneSearch?.IsAnon(game) == true };
-
     internal bool IsAnonFriend(string friendKey) =>
         friendKey.Length > 0 && ZoneSearch is { } search &&
         _login.Last.Friends.FirstOrDefault(f => f.Key == friendKey)?.Game is { } game && search.IsAnon(game);
+
+    internal bool Hidden(PolFriendGame game) => ZoneSearch?.IsAnon(game) == true || CharacterNames.Get(game.Character.Key)?.Why == "private";
+
+    internal string PlayingCharacterKey(string friendKey) =>
+        _login.Last.Friends.FirstOrDefault(f => f.Key == friendKey) is { Online: true, Pending: false, Game: { } game } ? game.Character.Key : "";
+
+    internal void MarkPlayingHidden(string characterKey)
+    {
+        if (characterKey.Length > 0) CharacterNames.Remember(characterKey, new KnownCharacter("", "private"));
+    }
 
     private FriendZoneSearch? _zoneSearch;
 
@@ -1256,24 +1261,21 @@ public partial class SocialViewModel : ObservableObject, ISocialSession
     {
         if (LoggedIn) ZoneSearch?.Tick(snap.FriendsLoaded ? snap.Friends : null);
         RefreshZoneTrouble();
-        var lookups = Lookups;
-        lookups.Answer(snap.CharacterJob.Token, snap.CharacterJob.State, snap.Character);
-        lookups.Waiting(snap.CharacterJob.Token, snap.ProfileServerBusy, Now);
-        if (snap.FriendsLoaded) lookups.Seen(snap.Friends);
-        if (GameRunning || _pol.Pid is not { } pid || lookups.Next(Now) is not { } game) return;
-        if (!SocialRequests.RequestCharacter(pid, lookups.Token, game.Character)) lookups.Failed();
+        if (snap.FriendsLoaded) CharacterNames.Refresh();
     }
 
     private PartyState PartyOf(PolFriend f) =>
-        f.Online && !f.Pending && f.Game is { } game && ZoneSearch is { } search && !search.IsAnon(game) ? search.Party(game) : PartyState.None;
+        f.Online && !f.Pending && f.Game is { } game && ZoneSearch is { } search && !Hidden(game) ? search.Party(game) : PartyState.None;
 
     private string Playing(PolFriend f)
     {
         if (!f.Online || f.Pending || f.Game is not { } game) return "";
-        if (ZoneSearch?.IsAnon(game) == true) return PlayingText.For("", FfxiWorlds.Name(game.World)).Long;
-        var name = CharacterNames.Get(game.Character.Key)?.Name ?? "";
+        if (Hidden(game)) return PlayingText.For("", FfxiWorlds.Name(game.World)).Long;
+        // an old name could be for someone who's anon now
+        var known = CharacterNames.Get(game.Character.Key);
+        var name = (ZoneSearch?.Answered(game) == true ? known?.Shown : known?.Name) ?? "";
         var zone = ZoneSearch?.Area(game) is { } area ? FfxiNames.Area(area) : null;
-        return PlayingText.For(name.Length > 0 ? _viewer.Filtered(name) : "", FfxiWorlds.Name(game.World), zone ?? Lookups.Zone(game.Character.Key)).Long;
+        return PlayingText.For(name.Length > 0 ? _viewer.Filtered(name) : "", FfxiWorlds.Name(game.World), zone).Long;
     }
 
     public void AddFriend() => _windows.AddFriend(this);

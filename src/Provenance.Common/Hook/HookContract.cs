@@ -74,7 +74,6 @@ public static class HookContract
         public const string MyProfile = "myprofile";
         public const string SaveProfile = "saveprofile";
         public const string Rename = "rename";
-        public const string Character = "character";
         public const string FfxiProfile = "ffxiprofile";
         public const string MyFfxiProfile = "myffxiprofile";
         public const string ChatZones = "chatzones";
@@ -93,7 +92,7 @@ public static class HookContract
         public static readonly string[] All =
         [
             Send, Status, Ack, Read, DeleteFiles, Comment, Pic, Friend, Answer, Search, Profile, Group, MyProfile, SaveProfile, Rename,
-            Character, FfxiProfile, MyFfxiProfile, ChatZones, ChatRooms, ChatJoin, ChatSend, ChatLeave, ChatCreate, ChatMaster,
+            FfxiProfile, MyFfxiProfile, ChatZones, ChatRooms, ChatJoin, ChatSend, ChatLeave, ChatCreate, ChatMaster,
             Handle, GroupChatJoin, GroupChatSend, GroupChatLeave, Full,
         ];
     }
