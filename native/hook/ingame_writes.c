@@ -846,10 +846,10 @@ static void iw_snapshot(BYTE *b, jw *w, const ig_copy *c)
         peers_key(b, h->lo, h->hi, (unsigned)h->slot, key);
         jw_obj(w, NULL);
         jw_int(w, "index", i);
-        jw_sjis(w, "name", b, (const BYTE *)(kind == SK_CHARACTER ? h->chname : h->name), 0x0f, SNAPSHOT_NAME_CAP);
+        jw_sjis(w, "name", b, (const BYTE *)h->shown, 0x0f, SNAPSHOT_NAME_CAP);
         jw_sjis(w, "handle", b, (const BYTE *)h->name, 0x0f, SNAPSHOT_NAME_CAP);
         jw_sjis(w, "world", b, (const BYTE *)h->world, 0x0f, SNAPSHOT_NAME_CAP);
-        jw_uint(w, "pic", h->pic);
+        jw_uint(w, "pic", profiles_search_pic(h, is_friend));
         jw_lit(w, "key", key);
         jw_bool(w, "friend", is_friend);
         jw_bool(w, "me", peers_is_polid(b, mine, h->lo, h->hi));

@@ -28,29 +28,39 @@ static const char *const g_srch_kinds[] = { "handle", "hid", "character" };
 typedef struct {
     DWORD lo, hi;
     int slot;
-    char name[16], chname[16], world[16], key[17];
+    char name[16], shown[16], world[16], key[17];
     unsigned pic;
-    BYTE isfriend, me;
+    BYTE pic_level, isfriend, me;
 } srchrec;
 static srchrec g_srch[SEARCH_MAX];
 static char g_srch_clause[64];
 static pdb_schema *g_srch_pib;
-static DWORD g_srch_set, g_srch_want;
+static DWORD g_srch_set;
 static int g_srch_marked;
 static DWORD g_srch_marked_for;
+static pdb_sort search_sort;
+
+/* the viewer's own levels for showing a picture */
+static unsigned profiles_search_pic(const srchrec *h, int isfriend) { return h->pic_level >= (isfriend ? 2 : 3) ? h->pic : 0; }
+static BYTE profiles_pic_level(BYTE *b, pdb_schema *s, const pdb_rec *rec, const pdb_item *it)
+{
+    int idx = pc_pdb_field_index(b, s, "z_ficon");
+    if (!it || !(it->flags & 1) || it->level == 0 || idx < 0 || idx >= s->nfields) return 0;
+    return (s->fields[idx].flags & 0x40) && it->level < rec->level ? it->level : rec->level;
+}
 
 static void profiles_search_done(const char *state);
 static void profiles_search_start(BYTE *b, db_job *j)
 {
-    int t = pc_pdb_search_start(b, g_srch_pib, &j->cond[0], NULL);
+    int t = pc_pdb_search_start(b, g_srch_pib, &j->cond[0], &search_sort);
     if (t != NO_SLOT) base_log("friends: search start -> %d\r\n", t);
     if (t < 0 && t != NO_SLOT) { j->done(requests_failed(t)); return; }
     db_job_started(j, 0, t);
 }
 static void profiles_search_fetch(BYTE *b, db_job *j)
 {
-    int r = pc_pdb_search_fetch(b, (int)g_srch_set, g_srch_pib, 0, (int)g_srch_want, j->rec);
-    if (r != NO_SLOT) base_log("friends: search fetching %u -> %d\r\n", g_srch_want, r);
+    int r = pc_pdb_search_fetch(b, (int)g_srch_set, g_srch_pib, 0, SEARCH_MAX, j->rec);
+    if (r != NO_SLOT) base_log("friends: search fetching %u -> %d\r\n", SEARCH_MAX, r);
     if (r < 0 && r != NO_SLOT) { j->done(requests_failed(r)); return; }
     db_job_started(j, 1, r);
 }
@@ -71,15 +81,21 @@ static void profiles_search_abandon(BYTE *b) { db_job_abandon(b, &g_search); }
 static int profiles_hid_parse(const char *s, unsigned __int64 *out)
 {
     unsigned __int64 v = 0;
-    int d = 0;
-    if (lstrlenA(s) > 20) return 0;
-    for (; *s; s++) {
-        if (*s == '-' || *s == ' ') continue;
-        if (*s < '0' || *s > '9' || ++d > 13) return 0;
-        v = v * 10 + (unsigned)(*s - '0');
+    int n = 0;
+    for (; *s; s++, n++) {
+        if (n >= 9 || (*s != '-' && (*s < '0' || *s > '9'))) return 0;
+        if (*s != '-') v = v * 10 + (unsigned)(*s - '0');
     }
     *out = v;
-    return d > 0 && v >= 1 && v <= 0xfffffffffffULL;
+    return n > 0;
+}
+static int profiles_search_handle(BYTE *b, const char *s, char *out, int cap)
+{
+    const char *p;
+    int n;
+    for (p = s; *p; p++) if ((BYTE)*p < 0x20) return 0;
+    n = *s ? pol_sjis(b, s, out, cap) : 0;
+    return n >= 1 && n <= 15;
 }
 static int profiles_ffxi_name_ok(const char *s)
 {
@@ -91,7 +107,7 @@ static int profiles_ffxi_name_ok(const char *s)
 /* 1 when the search is set up and only wants starting */
 static int profiles_search_parse(BYTE *b, char *buf)
 {
-    char *p, *tok, *kind, *val, dec[24];
+    char *p, *tok, *kind, *val, dec[24], sj[32];
     unsigned __int64 hid = 0;
     int k = 0;
     p = buf;
@@ -106,8 +122,7 @@ static int profiles_search_parse(BYTE *b, char *buf)
     g_s.search_kind = k < 3 ? k : SK_HANDLE;
     if (k == 3) { profiles_search_done("failed:bad request"); return 0; }
     if (k == SK_HANDLE) {
-        if (!peers_ascii_name_ok(val)) { profiles_search_done("failed:bad name"); return 0; }
-        if (strchr(val, '\'')) { profiles_search_done("failed:quote"); return 0; }
+        if (!profiles_search_handle(b, val, sj, sizeof sj)) { profiles_search_done("failed:bad name"); return 0; }
     } else if (k == SK_HID) {
         if (!profiles_hid_parse(val, &hid)) { profiles_search_done("failed:bad hid"); return 0; }
     } else if (!profiles_ffxi_name_ok(val)) {
@@ -118,7 +133,7 @@ static int profiles_search_parse(BYTE *b, char *buf)
     if (!g_srch_pib) { profiles_search_done("failed:no schema"); return 0; }
     memset(&g_search.cond[0], 0, sizeof g_search.cond[0]);
     if (k == SK_HANDLE) {
-        wsprintfA(g_srch_clause, "z_up_name=UPPER(\x04%s\x04)", val);
+        wsprintfA(g_srch_clause, "z_up_name=UPPER(\x04%s\x04)", sj);
     } else if (k == SK_HID) {
         int n = 0, i;
         char t[24];
@@ -154,21 +169,22 @@ static void profiles_search_hits(BYTE *b, db_job *j)
         ph = profile_db_get(b, g_srch_pib, "z_phead", (pdb_rec *)rec);
         if (!ph || !(ph->flags & 1) || !(fr = (const pol_friend *)ph->v.bytes.p) || IsBadReadPtr(fr, sizeof *fr)) continue;
         if (!pc_friend_valid(fr)) continue;
+        it = profile_db_get(b, g_srch_pib, "z_name", (pdb_rec *)rec);
+        if (!it || !(it->flags & 1) || !it->v.str || IsBadStringPtrA(it->v.str, 0x40) || !it->v.str[0]) continue;
         memset(h, 0, sizeof *h);
         h->lo = fr->id_lo;
         h->hi = fr->id_hi;
         h->slot = pc_friend_slot(fr);
         memcpy(h->name, fr->name, 15);
+        json_sjis_copy(h->shown, it->v.str, sizeof h->shown);
         if (g_s.search_kind == SK_CHARACTER) {
-            it = profile_db_get(b, g_srch_pib, "z_name", (pdb_rec *)rec);
-            if (it && (it->flags & 1) && it->v.str && !IsBadStringPtrA(it->v.str, 0x40))
-                json_sjis_copy(h->chname, it->v.str, sizeof h->chname);
             it = profile_db_get(b, g_srch_pib, "z_worldname", (pdb_rec *)rec);
             if (((pdb_rec *)rec)->level >= 1 && it && (it->flags & 1) && it->v.str && !IsBadStringPtrA(it->v.str, 0x40))
                 json_sjis_copy(h->world, it->v.str, sizeof h->world);
         } else {
             it = profile_db_get(b, g_srch_pib, "z_ficon", (pdb_rec *)rec);
             h->pic = it && (it->flags & 1) ? it->v.u32 : 0;
+            h->pic_level = profiles_pic_level(b, g_srch_pib, (pdb_rec *)rec, it);
         }
         g_s.search_n++;
     }
@@ -196,8 +212,7 @@ static void profiles_search_pump(BYTE *b, int ctl)
         if (out[2] || (int)out[1] >= SEARCH_TOO_MANY) { g_s.search_many = 1; profiles_search_done("done"); return; }
         if ((int)out[1] <= 0) { profiles_search_done("done"); return; }
         g_srch_set = out[0];
-        g_srch_want = out[1] > SEARCH_MAX ? SEARCH_MAX : out[1];
-        j->rec = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, (SIZE_T)g_srch_pib->rec_size * g_srch_want + 64);
+        j->rec = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, (SIZE_T)g_srch_pib->rec_size * SEARCH_MAX + 64);
         if (!j->rec) { profiles_search_done("failed:alloc"); return; }
         profiles_search_fetch(b, j);
         return;

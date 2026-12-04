@@ -1,3 +1,5 @@
+using Provenance.Common.PolFormat;
+
 namespace Provenance.Common.Social;
 
 public enum FriendSearchKind { Handle, Hid, Character }
@@ -19,21 +21,9 @@ public static class FriendSearch
     };
 
     public static bool HandleOk(string s) =>
-        s.Length is >= 1 and <= 15 && s.All(c => c is >= ' ' and <= '~') && s.Any(c => c != ' ');
+        s.Length >= 1 && !s.Any(char.IsControl) && ShiftJis.ByteCount(s) <= PolLimits.HandleName;
 
-    public static bool HidOk(string s)
-    {
-        if (s.Length > 20) return false;
-        ulong v = 0;
-        int digits = 0;
-        foreach (var c in s)
-        {
-            if (c is '-' or ' ') continue;
-            if (c is < '0' or > '9' || ++digits > 13) return false;
-            v = v * 10 + (ulong)(c - '0');
-        }
-        return digits > 0 && v is >= 1 and <= 0xfffffffffff;
-    }
+    public static bool HidOk(string s) => s.Length is >= 1 and <= PolLimits.HidSearch && s.All(c => c is >= '0' and <= '9');
 
     public static bool CharacterOk(string s) => s.Length is >= 1 and <= 15 && s.All(char.IsAsciiLetter);
 
@@ -43,6 +33,4 @@ public static class FriendSearch
         FriendSearchKind.Character => CharacterOk(s),
         _ => HandleOk(s),
     };
-
-    public static string InitCap(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..].ToLowerInvariant();
 }

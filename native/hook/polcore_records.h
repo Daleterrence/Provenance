@@ -56,6 +56,12 @@ typedef struct pdb_rec {
     pdb_item *items;
 } pdb_rec;
 
+typedef struct pdb_sort {
+    BYTE  order, field;
+    WORD  pad;
+    struct pdb_sort *next;
+} pdb_sort;
+
 typedef struct pol_handle {
     DWORD lo;           /* bit 0 valid, bits 1-31 = handle id bits 0-30 */
     DWORD hi;           /* bits 0-12 = id bits 31-43, bits 13-18 = slot */
@@ -71,6 +77,7 @@ typedef char size_check_field[sizeof(pdb_field) == 0x18 ? 1 : -1];
 typedef char size_check_item[sizeof(pdb_item) == 0x10 ? 1 : -1];
 typedef char size_check_cond[sizeof(pdb_cond) == 0x18 ? 1 : -1];
 typedef char size_check_rec[sizeof(pdb_rec) == 0x10 ? 1 : -1];
+typedef char size_check_sort[sizeof(pdb_sort) == 8 ? 1 : -1];
 typedef char size_check_hnd[sizeof(pol_handle) == 0x28 ? 1 : -1];
 typedef char size_check_hdr[sizeof(pdb_schema) == 0x30 ? 1 : -1];
 

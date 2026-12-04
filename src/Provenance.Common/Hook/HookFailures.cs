@@ -117,9 +117,8 @@ public static class HookFailures
         public const string AnswerHourlyLimit = "You've sent 600 messages in the last hour, so your answer wasn't sent. Try again later.";
         public const string AnswerListNotSaved = "PlayOnline didn't save the friend list, so your answer wasn't sent. Try again.";
         public const string SearchNoAnswer = "PlayOnline didn't answer the search.";
-        public const string BadHandleName = "Type a handle name of up to 15 English letters, numbers or symbols.";
-        public const string QuoteInName = "Provenance can't search for handle names with an apostrophe (') in them.";
-        public const string BadHid = "Type an H-ID in numbers, like 00-1234567.";
+        public const string BadHandleName = "Type a handle name of up to 15 characters. Japanese characters and letters with accents count as two.";
+        public const string BadHid = "Type an H-ID of up to 9 numbers.";
         public const string BadCharacterName = "Type a character name of up to 15 English letters, with no spaces, numbers or symbols.";
         public const string NoSchemaCharacters = "Provenance couldn't read the profile layout from your PlayOnline install, so it can't search for characters.";
         public const string NoSchemaHandles = "Provenance couldn't read the profile layout from your PlayOnline install, so it can't search for handles.";

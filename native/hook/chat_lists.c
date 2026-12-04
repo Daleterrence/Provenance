@@ -2,7 +2,6 @@
 #define CR_ROOMS 100
 
 typedef struct { char irc[64]; char topic[80]; int locked; DWORD people, capa, ctime; WORD cate[3]; } cr_room;
-typedef struct { BYTE order, field; WORD pad; void *next; } cr_sort;
 
 static pdb_schema *g_cr_cpib, *g_cr_rpib;
 static pfb_hdr *g_cr_cpfb, *g_cr_rpfb;
@@ -13,7 +12,7 @@ static struct { WORD code; DWORD rooms, people; } g_cr_zone[CR_ZONES];
 static int g_cr_zone_n;
 static cr_room g_cr_rooms[CR_ROOMS];
 static int g_cr_rooms_n, g_cr_rzone, g_cr_roff, g_cr_rtotal;
-static cr_sort g_cr_sortby[2];
+static pdb_sort g_cr_sortby[2];
 static DWORD g_cr_vzone, g_cr_vcapa;
 
 static int chat_list_irc_ok(const char *s)

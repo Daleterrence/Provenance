@@ -20,12 +20,13 @@ static int profile_db_check_schema(BYTE *b, pdb_schema *s)
         { "z_ficon", 6, 4, 0x42 },
         { "z_utime", 6, 4, 0x42 },
         { "z_pnum",  2, 1, 0    },
+        { "z_name",  1, 0, 0    },
     };
     int i, idx;
     if (s->table_id != 1000) return 0;
     for (i = 0; i < (int)(sizeof want / sizeof want[0]); i++) {
         const pdb_field *f = profile_db_field(s, want[i].n, &idx);
-        if (!f || f->type != want[i].type || f->size != want[i].size) return 0;
+        if (!f || f->type != want[i].type || (want[i].size && f->size != want[i].size)) return 0;
         if (want[i].need && !(f->flags & want[i].need)) return 0;
         if (pc_pdb_field_index(b, s, want[i].n) != idx) return 0;
     }

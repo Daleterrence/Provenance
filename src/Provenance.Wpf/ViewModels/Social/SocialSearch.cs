@@ -43,7 +43,7 @@ public sealed partial class SocialSearch : ObservableObject
     public bool ByCharacter { get => Kind == FriendSearchKind.Character; set { if (value) Kind = FriendSearchKind.Character; } }
     public string Hint => Kind switch
     {
-        FriendSearchKind.Hid => "H-ID, like 00-1234567",
+        FriendSearchKind.Hid => "H-ID",
         FriendSearchKind.Character => "Character name",
         _ => "Handle name",
     };
@@ -59,7 +59,7 @@ public sealed partial class SocialSearch : ObservableObject
     {
         public readonly HookJobWatch Search = new(), Request = new(), Answer = new();
         public FriendSearchKind SearchedKind;
-        public string SearchedValue = "", RequestName = "", RequestKey = "";
+        public string RequestName = "", RequestKey = "";
         public bool RequestCharacter;
         public FriendItem? AnswerFor;
         public RequestAnswer AnswerKind;
@@ -67,7 +67,6 @@ public sealed partial class SocialSearch : ObservableObject
 
     private PerLogin _login = new();
     private const int SearchPage = 100;
-    private const string TooManyResults = "Too many results. Please narrow your search.";
 
     internal bool Writing => _login.Answer.Running || _login.Request.Running;
 
@@ -99,14 +98,8 @@ public sealed partial class SocialSearch : ObservableObject
             });
             return;
         }
-        if (kind == FriendSearchKind.Handle && value.Contains('\''))
-        {
-            Note.Fail(HookFailures.Friends.QuoteInName);
-            return;
-        }
         var token = _login.Search.Begin(HookLimits.Search, _social.Now);
         _login.SearchedKind = kind;
-        _login.SearchedValue = value;
         Hits.Clear();
         Busy = true;
         Note.Show("Searching PlayOnline...");
@@ -277,14 +270,14 @@ public sealed partial class SocialSearch : ObservableObject
             if (st == "timeout") _social.DiscardRequest(HookContract.Requests.Search);
             Busy = false;
             var characters = _login.SearchedKind == FriendSearchKind.Character;
-            if (st == "done" && snap.Search.TooMany) Note.Fail(TooManyResults);
+            if (st == "done" && snap.Search.TooMany)
+                Note.Fail(_social.Viewer.Text(0x3b8e, "Too many results. Please narrow search.").ReplaceLineEndings(" "));
             else if (st == "done")
             {
                 Hits.Clear();
-                foreach (var h in snap.Search.Hits)
+                foreach (var h in snap.Search.Hits.Where(h => h.Name.Length > 0))
                 {
-                    var name = characters && h.Name.Length == 0 ? FriendSearch.InitCap(_login.SearchedValue) : h.Name;
-                    Hits.Add(new SearchHitItem(h.Index, name, _social.Avatars.ProfilePicture(characters ? 0 : h.ProfilePictureId),
+                    Hits.Add(new SearchHitItem(h.Index, h.Name, _social.Avatars.ProfilePicture(characters ? 0 : h.ProfilePictureId),
                                                h.IsFriend, h.Key, IsMe: h.IsMe)
                              { IsCharacter = characters, World = characters ? h.World : "" });
                 }
@@ -305,7 +298,6 @@ public sealed partial class SocialSearch : ObservableObject
                 "failed:busy" => HookFailures.Busy,
                 "failed:ingame" => GameOffText.FriendList,
                 "failed:bad name" => HookFailures.Friends.BadHandleName,
-                "failed:quote" => HookFailures.Friends.QuoteInName,
                 "failed:bad hid" => HookFailures.Friends.BadHid,
                 "failed:bad character" => HookFailures.Friends.BadCharacterName,
                 "failed:no schema" when characters =>

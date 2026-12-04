@@ -68,7 +68,7 @@ public static class SocialRequests
 
     public static bool Search(int pid, string token, FriendSearchKind kind, string value) =>
         HookFiles.WriteRequest(pid, HookContract.Requests.Search, token, FriendSearch.Wire(kind),
-                               Pol(value.Replace("\r", "").Replace("\n", "")));
+                               PolCharacters.FullWidth(value.Replace("\r", "").Replace("\n", "")));
 
     public static bool SendFriendRequest(int pid, string token, int index, string hitKey, string subject, string text) =>
         HookFiles.WriteRequest(pid, HookContract.Requests.Answer, "request", token, index, Pol(subject), Pol(text), hitKey);

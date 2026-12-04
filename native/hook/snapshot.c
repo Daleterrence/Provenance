@@ -165,13 +165,12 @@ static void snapshot_social(BYTE *b)
     jw_bool(&w, "tooMany", g_s.search_many);
     jw_arr(&w, "results");
     for (i = 0; i < g_s.search_n; i++) {
-        const char *shown = g_s.search_kind == SK_CHARACTER ? g_srch[i].chname : g_srch[i].name;
         jw_obj(&w, NULL);
         jw_int(&w, "index", i);
-        jw_sjis(&w, "name", b, (const BYTE *)shown, 0x0f, SNAPSHOT_NAME_CAP);
+        jw_sjis(&w, "name", b, (const BYTE *)g_srch[i].shown, 0x0f, SNAPSHOT_NAME_CAP);
         jw_sjis(&w, "handle", b, (const BYTE *)g_srch[i].name, 0x0f, SNAPSHOT_NAME_CAP);
         jw_sjis(&w, "world", b, (const BYTE *)g_srch[i].world, 0x0f, SNAPSHOT_NAME_CAP);
-        jw_uint(&w, "pic", g_srch[i].pic);
+        jw_uint(&w, "pic", profiles_search_pic(&g_srch[i], g_srch[i].isfriend));
         jw_lit(&w, "key", g_srch[i].key);
         jw_bool(&w, "friend", g_srch[i].isfriend);
         jw_bool(&w, "me", g_srch[i].me);
