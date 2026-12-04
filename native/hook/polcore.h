@@ -486,6 +486,8 @@ PC_SVC1(int, pc_chat_changed, SV_CHAT_CHANGED, int, s)
 PC_SVC1(int, pc_set_region, SV_SET_REGION, int, selector)
 #define SV_SET_JP_TABLE    0x17dc
 PC_SVC1(int, pc_set_jp_table, SV_SET_JP_TABLE, int, on)
+#define SV_SET_AREA        0x1474
+PC_SVC1_V(void, pc_set_area, SV_SET_AREA, const char *, digits)
 #define SV_SET_LANGUAGE            0x690
 PC_SVC1(int, pc_set_language, SV_SET_LANGUAGE, int, lang)
 #define SV_SET_JP_LANGUAGE         0x17e0

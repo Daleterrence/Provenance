@@ -54,8 +54,11 @@ static DWORD viewer_lang(void)
 static void viewer_region_init(BYTE *b, DWORD lang)
 {
     const struct pol_region *r = viewer_region();
+    char area[4];
     pc_set_region(b, r->selector);
     if (r->jp_table) pc_set_jp_table(b, 1);
+    wsprintfA(area, "%02d", (int)(r - g_regions));
+    pc_set_area(b, area);
     pc_set_language(b, (int)lang);
     if (r->jp_table) pc_set_jp_language(b, (int)lang);
     base_log("viewer_init: region %s, selector %d, conversion table %d\r\n", r->name, r->selector, r->jp_table);
