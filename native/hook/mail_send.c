@@ -15,7 +15,7 @@ static int mail_send_slots_free(BYTE *b)
     if (pc_has(b, SV_JOB_SLOTS)) pc_job_slots(b, &used, &total);
     return total - used;
 }
-#define MSG_JOBS_MAX 3
+#define MSG_JOBS_MAX 2
 static int mail_send_msg_slot_ok(BYTE *b)
 {
     return mail_send_msg_jobs() < MSG_JOBS_MAX && mail_send_slots_free(b) >= 2;
