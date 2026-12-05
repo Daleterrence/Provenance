@@ -16,9 +16,9 @@ public sealed record ChatRoomLines(string Room, IReadOnlyList<ChatLine> Lines);
 
 public static class ChatRoomFiles
 {
-    // the hook's limits: chat name 15 Shift-JIS bytes, password 23 chars, text 400
-    public const int MaxNameBytes = 15, MaxPasswordLength = 23, MaxTextLength = 400, PageSize = 100;
-    public const int MaxRoomName = 30, MaxNewPassword = 16, MinOccupancy = 2, MaxOccupancy = 20, DefaultOccupancy = 10;
+    // name and text in Shift-JIS bytes, the password's 16 is the viewer's box
+    public const int MaxNameBytes = 15, MaxPasswordLength = 16, MaxTextLength = 400, PageSize = 100;
+    public const int MaxRoomName = 30, MinOccupancy = 2, MaxOccupancy = 20, DefaultOccupancy = 10;
 
     // polcore only writes a line's checksum under 0x1fa bytes, and around the text (as Shift-JIS) go:
     //   "PRIVMSG <room> :", checksum and line end   16 + the room's name
@@ -71,17 +71,11 @@ public static class ChatRoomFiles
         : !PolCharacters.All(name) ? HookFailures.ChatRooms.BadName
         : null;
 
-    public static string? NewPasswordProblem(string password) =>
-        password.Length == 0 ? "Room password is not set. Cannot create room."
-        : password.Length > MaxNewPassword || !password.All(char.IsAsciiLetterOrDigit) ? "Room passwords are up to 16 letters and numbers."
-        : null;
-
-    public const string ConfirmMismatch = "The password entered in Confirm password does not match.";
+    public const string ConfirmMismatch = "The password entered in Room Password(Confirm) does not match.";
 
     public static string? PasswordProblem(string password) =>
         password.Length == 0 ? "Enter password."
-        : password.Length > MaxPasswordLength ? "That password is too long."
-        : password.Any(c => c <= ' ' || c >= 0x7f || c == ',') ? "Passwords can only have letters, numbers and symbols, no spaces or commas."
+        : password.Length > MaxPasswordLength || !password.All(char.IsAsciiLetterOrDigit) ? "Room passwords are up to 16 letters and numbers."
         : null;
 
     public static ChatRoomLines? ParseLines(string json)

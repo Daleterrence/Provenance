@@ -104,16 +104,19 @@ public sealed partial class ChatRoomsViewModel : ObservableObject, IDisposable
 
     private void ShowError(string text) => _dialogs.Error(DialogTitle, text);
 
+    private string ViewerText(int id, string fallback, string name = "") =>
+        _social.Viewer.Text(id, fallback).Replace("%s", name).ReplaceLineEndings("\n").TrimEnd('\n');
+
     private bool Confirm(string question) => _dialogs.YesNo(DialogTitle, question);
 
     private string? AskNewPassword()
     {
-        var pw = _dialogs.AskSecret("Set password", "Enter password.", ChatRoomFiles.MaxNewPassword, ChatRoomFiles.NewPasswordProblem);
+        var pw = _dialogs.AskSecret("Set password", "Enter password.", ChatRoomFiles.MaxPasswordLength, ChatRoomFiles.PasswordProblem);
         if (pw is null) return null;
-        var again = _dialogs.AskSecret("Confirm password", "Enter password.", ChatRoomFiles.MaxNewPassword);
+        var again = _dialogs.AskSecret("Confirm password", "Enter password.", ChatRoomFiles.MaxPasswordLength);
         if (again is null) return null;
         if (again == pw) return pw;
-        ShowError(ChatRoomFiles.ConfirmMismatch);
+        ShowError(_social.Viewer.Text(0x4ef8, ChatRoomFiles.ConfirmMismatch));
         return null;
     }
 
@@ -241,7 +244,7 @@ public sealed partial class ChatRoomsViewModel : ObservableObject, IDisposable
         if (Pid is not { } pid) return;
         var cats = _categories.Select(c => new ChatCategory(c.Key, "", c.Value)).ToList();
         if (_dialogs.AskRoom(Zones.Select(z => z.Zone).ToList(), SelectedZone?.Zone.Code ?? 0, cats,
-                             q => _dialogs.YesNo("Create Room", q)) is not { } form) return;
+                             q => _dialogs.YesNo("Create Room", q), _social.Viewer.Text) is not { } form) return;
         var nick = AskChatName(_lastNick ?? DefaultNick());
         if (nick is null) return;
         var token = HookFiles.NewToken();
@@ -379,7 +382,7 @@ public sealed partial class ChatRoomsViewModel : ObservableObject, IDisposable
         if (_masterKind == MasterJob.Password) _dropPassword();
         ShowError(chat.MasterJob.State switch
         {
-            "failed:left" => HookFailures.ChatRooms.AlreadyLeft(name),
+            "failed:left" => ViewerText(0x4f82, "%s\r\nalready left room.", name),
             "failed:not master" => HookFailures.ChatRooms.MasterOnly,
             "failed:unlocked" => HookFailures.ChatRooms.Unlocked,
             "failed:occupancy" => _social.Viewer.Text(0x4f67, HookFailures.ChatRooms.Occupancy),
@@ -661,13 +664,9 @@ public sealed partial class ChatRoomsViewModel : ObservableObject, IDisposable
                                                     chat.RoomCategories.ElementAtOrDefault(1), chat.RoomCategories.ElementAtOrDefault(2));
                 OnPropertyChanged(nameof(CanSettings));
                 return;
-            case "kicked":
-                BackToLobby(refresh: true);
-                ShowError($"You have been kicked\nfrom {title}.");
-                return;
             case "gone":
                 BackToLobby(refresh: true);
-                ShowError($"You're no longer in {title}.");
+                ShowError(ViewerText(0x4f6e, "You have been kicked\r\nfrom %s.\r\n", title));
                 return;
             case "lost":
                 Unavailable = HookFailures.ChatRooms.NotNow;
@@ -692,7 +691,7 @@ public sealed partial class ChatRoomsViewModel : ObservableObject, IDisposable
             "failed:bad name" => HookFailures.ChatRooms.BadName,
             "failed:blocked name" => _social.Viewer.Text(0x4fa9, HookFailures.ChatRooms.BadName),
             "failed:blocked chat name" => _social.Viewer.Text(0x4faa, HookFailures.ChatRooms.BadChatName),
-            _ => HookFailures.ChatCommError,
+            _ => _social.Viewer.Text(0x4f7a, HookFailures.ChatCommError),
         };
         BackToLobby();
         if (chat.RoomJob.State == "failed:no chat") Unavailable = HookFailures.ChatRooms.NotNow;
@@ -723,6 +722,9 @@ public sealed partial class ChatRoomsViewModel : ObservableObject, IDisposable
 
     internal (string Text, string Style) LineText(ChatLine l)
     {
+        if (l.Kind == "split")
+            return (ViewerText(0x4f3e, "This chat room may have been split for an unexpected reason. " +
+                                       "This room may return to its previous state in few minutes. Please wait.\r\n"), "notice");
         string name = l.Me ? l.Name : _social.Viewer.Filtered(l.Name), text = l.Me ? l.Text : _social.Viewer.Filtered(l.Text);
         if (name.Length == 0) return (CouldNotGetName, l.Kind == "say" ? "say" : "notice");
         return l.Kind switch
@@ -732,7 +734,7 @@ public sealed partial class ChatRoomsViewModel : ObservableObject, IDisposable
             "left" => ($"{name} has left the room.", "notice"),
             "away" => (text.Length == 0 ? $"{name} is away.\n\"Cannot respond immediately.\"" : $"{name} is away.\n\"{text}\"", "status"),
             "back" => ($"{name} is back.", "status"),
-            "master" => ($"{name} has been designated room master.", "notice"),
+            "master" => (ViewerText(0x4f50, "%s has been designated room master.", name), "notice"),
             "kicked" => ($"{name} was kicked by the room master.", "notice"),
             "whisper" => ($"Whisper from {name}.\n\"{text}\"", "whisper"),
             _ => ($"{name}> {text}", "say"),

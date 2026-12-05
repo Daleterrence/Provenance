@@ -82,7 +82,6 @@ public static class HookFailures
         public const string Closed = "This room is already closed and cannot be entered.";
         public const string JoinHandleChanging = "Your handle was changing, so the room wasn't entered. Try again.";
         public const string BadName = "The entered room name cannot be used. Please enter a different name.";
-        public static string AlreadyLeft(string name) => $"{name} has already left.";
         public const string BadChatName = "The entered name cannot be used. Please enter a different name.";
         public const string Occupancy =
             "Maximum number of members must be equal to or greater than the number of members currently in the room.";

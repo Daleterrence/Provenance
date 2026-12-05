@@ -49,13 +49,14 @@ static void chat_room_master_step(BYTE *b)
     g_s.cr_wait = CRW_CMD;
     g_cr_sent_at = GetTickCount64();
 }
-/* 401 (no such nick): the member's already gone */
 static void chat_room_master_done(int r)
 {
     int step = g_cr_msteps[g_cr_mi];
     g_s.cr_wait = CRW_NONE;
-    if (r == -0x11d9 && step == MS_LIMIT) chat_room_master_end("failed:occupancy");
-    else if (r < 0) chat_room_master_end(r == -0x1192 ? "failed:left" : requests_failed(r));
+    if (r < 0 && step == MS_OP)
+        chat_room_master_end(r == -0x1192 ? "failed:left" : chat_command_harmless(r) ? "done" : requests_failed(r));
+    else if (r == -0x11d9 && step == MS_LIMIT) chat_room_master_end("failed:occupancy");
+    else if (r < 0 && !chat_command_harmless(r)) chat_room_master_end(requests_failed(r));
     else chat_room_master_next();
 }
 static void chat_room_master_refused(const char *state)

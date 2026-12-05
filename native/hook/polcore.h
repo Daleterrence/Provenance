@@ -472,6 +472,8 @@ static int pc_chat_mode(BYTE *b, int s, int mode, const char *room, DWORD lo, DW
 PC_SVC2(int, pc_chat_part, SV_CHAT_PART, int, s, const char *, room)
 #define SV_CHAT_MY_ID              0x270
 PC_SVC1(unsigned __int64, pc_chat_my_id, SV_CHAT_MY_ID, int, s)
+#define SV_CHAT_NO_SPLIT           0x278
+PC_SVC1(int, pc_chat_no_split, SV_CHAT_NO_SPLIT, int, s)
 #define SV_CHAT_MEMBERS            0x280
 PC_SVC4(int, pc_chat_members, SV_CHAT_MEMBERS, int, s, const char *, room, BYTE *, slots, BYTE *, members)
 #define SV_CHAT_ZONE_TEXT          0x360   /* turns a zone and categories into 12 characters with no end */

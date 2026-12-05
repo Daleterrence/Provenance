@@ -44,10 +44,10 @@
                 <RadioButton x:Name="PasswordOn" Content="On" Margin="0,0,18,0" Checked="OnPasswordSwitch" />
                 <RadioButton x:Name="PasswordOff" Content="Off" IsChecked="True" Checked="OnPasswordSwitch" />
             </StackPanel>
-            <PasswordBox AutomationProperties.Name="Room password" x:Name="PasswordBox" Grid.Row="4" Grid.Column="1" Margin="0,5" MaxLength="{x:Static social:ChatRoomFiles.MaxNewPassword}" FontSize="13" Padding="10,6"
+            <PasswordBox AutomationProperties.Name="Room password" x:Name="PasswordBox" Grid.Row="4" Grid.Column="1" Margin="0,5" MaxLength="{x:Static social:ChatRoomFiles.MaxPasswordLength}" FontSize="13" Padding="10,6"
                          Style="{DynamicResource DialogRevealPasswordBox}" materialDesign:HintAssist.Hint="Enter room password"
                          materialDesign:TextFieldAssist.CharacterCounterVisibility="Collapsed" PasswordChanged="OnChanged" />
-            <PasswordBox AutomationProperties.Name="Confirm room password" x:Name="ConfirmBox" Grid.Row="5" Grid.Column="1" Margin="0,5" MaxLength="{x:Static social:ChatRoomFiles.MaxNewPassword}" FontSize="13" Padding="10,6"
+            <PasswordBox AutomationProperties.Name="Confirm room password" x:Name="ConfirmBox" Grid.Row="5" Grid.Column="1" Margin="0,5" MaxLength="{x:Static social:ChatRoomFiles.MaxPasswordLength}" FontSize="13" Padding="10,6"
                          Style="{DynamicResource DialogRevealPasswordBox}" materialDesign:HintAssist.Hint="Confirm password"
                          materialDesign:TextFieldAssist.CharacterCounterVisibility="Collapsed" PasswordChanged="OnChanged" />
 

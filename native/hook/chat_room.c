@@ -32,7 +32,8 @@ static const char *chat_room_topic_now(BYTE *b, WORD now[5])
 
 static int chat_room_members(BYTE *b)
 {
-    int s = chat_frame_session(b), seen[CR_PEOPLE] = {0};
+    int s = chat_frame_session(b), seen[CR_PEOPLE] = {0}, gone = 0;
+    cr_person *master = NULL, *was;
     if (s < 0 || !pc_has(b, SV_CHAT_MEMBERS)) return 0;
     memset(g_cr_slot, 0, sizeof g_cr_slot);
     memset(g_cr_mem, 0, sizeof g_cr_mem);
@@ -44,22 +45,32 @@ static int chat_room_members(BYTE *b)
         seen[p - g_cr_people] = 1;
         p->member = 1;
         p->master = (m[0xc] & 2) != 0;
+        if (p->master) master = p;
     }
+    /* the server picks a new master when the old one's gone, and no frame says so */
+    if (master && (g_cr_master_lo || g_cr_master_hi) && (was = chat_frame_person_for(g_cr_master_lo, g_cr_master_hi, 0)) != master &&
+        !(was && seen[was - g_cr_people]))
+        chat_frame_add_line(CRK_MASTER, 0, NULL, chat_frame_is_me(master->lo, master->hi) ? g_cr_nick : master->name, NULL);
+    if (master) { g_cr_master_lo = master->lo; g_cr_master_hi = master->hi; }
     for (int i = 0; i < g_cr_people_n; i++) {
         cr_person *p = &g_cr_people[i];
         if (seen[i] || !p->member) continue;
         p->member = p->master = 0;
-        if (!chat_frame_is_me(p->lo, p->hi)) chat_frame_add_line(CRK_LEFT, 0, p, p->name, NULL);
+        if (chat_frame_is_me(p->lo, p->hi)) continue;
+        chat_frame_add_line(CRK_LEFT, 0, p, p->name, NULL);
+        gone = 1;
     }
+    if (gone && pc_has(b, SV_CHAT_NO_SPLIT) && !pc_chat_no_split(b, s)) chat_frame_add_line(CRK_SPLIT, 0, NULL, NULL, NULL);
     g_snap_dirty = 1;
     return 1;
 }
 
 static void chat_room_clear(void)
 {
-    g_s.cr_open = g_s.cr_hello = g_s.cr_replies = g_cr_reread = g_cr_skip_topic = g_cr_kicked_me = 0;
+    g_s.cr_open = g_s.cr_hello = g_s.cr_replies = g_cr_reread = g_cr_skip_topic = 0;
     g_cr_out_by = 0;
     g_cr_people_n = g_cr_next_key = 0;
+    g_cr_master_lo = g_cr_master_hi = 0;
     g_cr_raw_n = 0;
     memset(g_cr_slot, 0, sizeof g_cr_slot);
 }
@@ -80,6 +91,12 @@ static void chat_room_send_state(const char *state)
 
 /* polcore turns some commands down itself and hands the numeric back positive, the server's come back as -0x1001 - n */
 static int chat_command_result(int r) { return r == 401 || r == 403 ? -0x1001 - r : r; }
+static int chat_command_harmless(int r)
+{
+    static const short ok[] = { 401, 403, 404, 409, 411, 412, 422, 423, 424, 441, 442, 443, 444, 467, 502 };
+    for (int i = 0; i < sizeof ok / sizeof ok[0]; i++) if (r == -0x1001 - ok[i]) return 1;
+    return 0;
+}
 
 static int chat_room_part(BYTE *b)
 {
@@ -126,7 +143,7 @@ static const char *chat_room_join_failed(int r)
     case -0x11d8: return "failed:full";
     case -0x1194: return "failed:closed";
     }
-    return requests_failed(r);
+    return NULL;
 }
 static void chat_room_go(int step)
 {
@@ -189,37 +206,33 @@ static void chat_room_parted(void)
 static void chat_room_step_done(BYTE *b, int r)
 {
     int st = g_s.cr_st;
+    const char *no = st == CR_JOIN ? chat_room_join_failed(r) : NULL;
     g_s.cr_wait = CRW_NONE;
     if (st == CR_PART) { chat_room_parted(); return; }
-    if (st == CR_AWAY) {
-        if (r < 0) base_log("chat rooms: AWAY answered %d, entering anyway\r\n", r);
-        if (g_s.cr_leave) { chat_room_left("left"); return; }
-        chat_room_go(CR_JOIN);
+    if (st == CR_AWAY && g_s.cr_leave) { chat_room_left("left"); return; }
+    if (no) { chat_room_left(no); return; }
+    if (r < 0 && !chat_command_harmless(r)) {
+        char why[32];
+        wsprintfA(why, st >= CR_SETTOPIC ? "failed:create %d" : "failed:%d", r);
+        base_log("chat rooms: step %d answered %d, not going on\r\n", st, r);
+        if (st == CR_AWAY || st == CR_JOIN) chat_room_left(why);
+        else chat_room_leave_as(why);
         return;
     }
+    if (st == CR_AWAY) { chat_room_go(CR_JOIN); return; }
     if (st == CR_JOIN) {
-        if (r < 0) { chat_room_left(chat_room_join_failed(r)); return; }
         g_s.cr_open = 1;
         chat_room_go(g_s.cr_leave ? CR_PART : CR_WHO);
         return;
     }
     if (st >= CR_SETTOPIC) {
-        if (r < 0) {
-            base_log("chat rooms: new room step %d answered %d, leaving it\r\n", st, r);
-            wsprintfA(g_cr_part_state, "failed:create %d", r);
-            chat_room_state(g_cr_part_state);
-            g_s.cr_leave = 1;
-            chat_room_go(CR_PART);
-            return;
-        }
         chat_room_go(g_s.cr_leave ? CR_PART : st == CR_SETTOPIC ? CR_MODE_N : st == CR_MODE_N && g_cr_key[0] ? CR_MODE_K
               : st == CR_MODE_L ? CR_IN : CR_MODE_L);
         if (g_s.cr_st == CR_IN) chat_room_state("in");
         return;
     }
     if (st == CR_WHO) {
-        if (r < 0) base_log("chat rooms: WHO answered %d\r\n", r);
-        chat_room_members(b);
+        if (!chat_room_members(b)) { chat_room_leave_as("failed:no members"); return; }
         if (g_cr_making) {
             g_s.cr_hello = !g_s.cr_leave;
             chat_room_go(g_s.cr_leave ? CR_PART : CR_SETTOPIC);
@@ -236,7 +249,6 @@ static void chat_room_step_done(BYTE *b, int r)
         }
         chat_room_go(g_s.cr_leave ? CR_PART : g_cr_skip_topic ? CR_IN : CR_TOPIC);
     } else if (st == CR_TOPIC) {
-        if (r < 0) base_log("chat rooms: TOPIC answered %d\r\n", r);
         chat_room_go(g_s.cr_leave ? CR_PART : CR_IN);
     }
     if (g_s.cr_st == CR_IN) {
@@ -570,15 +582,7 @@ static void chat_room_in_room_pump(BYTE *b, int ctl)
             base_log("chat rooms: no answer in %us (step %d)\r\n", CR_WAIT_MS / 1000, g_s.cr_st);
             if (g_s.cr_wait == CRW_MSG) { chat_room_msg_done(0, "failed:timeout"); return; }
             if (g_s.cr_st == CR_JOIN && chat_room_members(b)) { chat_room_step_done(b, 1); return; }
-            if (g_s.cr_st == CR_AWAY) { chat_room_left("failed:timeout"); return; }
-            if (g_s.cr_st == CR_JOIN) {
-                g_s.cr_wait = CRW_NONE;
-                lstrcpyA(g_cr_part_state, "failed:timeout");
-                chat_room_state(g_cr_part_state);
-                g_s.cr_leave = 1;
-                chat_room_go(CR_PART);
-                return;
-            }
+            if (g_s.cr_st == CR_JOIN) { chat_room_leave_as("failed:timeout"); return; }
             if (g_s.cr_st == CR_IN && g_cr_mop) {
                 g_s.cr_wait = CRW_NONE;
                 chat_room_master_end("failed:timeout");
@@ -611,7 +615,7 @@ static void chat_room_in_room_pump(BYTE *b, int ctl)
         if (g_cr_reread) {
             g_cr_reread = 0;
             if (!chat_room_members(b)) {
-                chat_room_leave_as(g_cr_kicked_me ? "kicked" : "gone");
+                chat_room_leave_as("gone");
                 g_cr_out_by = GetTickCount64() + CR_BYE_MS;
                 return;
             }
@@ -649,8 +653,7 @@ static void chat_room_in_room_pump(BYTE *b, int ctl)
     if (r < 0) {
         if (r != CR_NOTHING_TO_LEAVE) base_log("chat rooms: step %d couldn't be sent (%d)\r\n", g_s.cr_st, r);
         if (g_s.cr_st == CR_PART) { chat_room_left(g_cr_part_state[0] ? g_cr_part_state : "left"); return; }
-        if (g_s.cr_st == CR_AWAY) { chat_room_go(CR_JOIN); return; }
-        if (g_s.cr_st == CR_JOIN) { chat_room_left(requests_failed(r)); return; }
+        if (g_s.cr_st == CR_AWAY || g_s.cr_st == CR_JOIN) { chat_room_left(requests_failed(r)); return; }
         chat_room_step_done(b, r);
         return;
     }

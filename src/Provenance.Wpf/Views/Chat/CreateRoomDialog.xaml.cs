@@ -9,6 +9,7 @@ namespace Provenance.Wpf.Views.Chat;
 public partial class CreateRoomDialog : AppWindow
 {
     private Func<string, bool>? _confirm;
+    private Func<int, string, string> _text = (_, fallback) => fallback;
 
     internal CreateRoomDialog()
     {
@@ -20,9 +21,10 @@ public partial class CreateRoomDialog : AppWindow
     }
 
     internal static CreateRoomDialog For(IReadOnlyList<ChatZone> zones, int zone, IReadOnlyList<ChatCategory> categories,
-                                         Func<string, bool>? confirm)
+                                         Func<string, bool>? confirm, Func<int, string, string>? text = null)
     {
         var dlg = new CreateRoomDialog { _confirm = confirm };
+        if (text != null) dlg._text = text;
         foreach (var z in zones) dlg.ZoneBox.Items.Add(new Choice<int>(z.Code, z.Name));
         dlg.ZoneBox.SelectedItem = dlg.ZoneBox.Items.Cast<Choice<int>>().FirstOrDefault(c => c.Code == zone);
         void Fill(System.Windows.Controls.ComboBox box, int from)
@@ -39,9 +41,9 @@ public partial class CreateRoomDialog : AppWindow
     }
 
     public static ChatRoomForm? Prompt(Window? owner, IReadOnlyList<ChatZone> zones, int zone, IReadOnlyList<ChatCategory> categories,
-                                       Func<string, bool> confirm)
+                                       Func<string, bool> confirm, Func<int, string, string> text)
     {
-        var dlg = For(zones, zone, categories, confirm);
+        var dlg = For(zones, zone, categories, confirm, text);
         try { return dlg.ShowDialogOver(owner) == true ? dlg.Form : null; }
         finally
         {
@@ -60,8 +62,9 @@ public partial class CreateRoomDialog : AppWindow
         bool on = PasswordOn.IsChecked == true;
         if (ZoneBox.SelectedItem is null) return "No zone is selected.\nCannot create room.";
         if (ChatRoomFiles.RoomNameProblem(NameBox.Text) is { } name) return name;
-        if (on && ChatRoomFiles.NewPasswordProblem(PasswordBox.Password) is { } pw) return pw;
-        if (on && PasswordBox.Password != ConfirmBox.Password) return ChatRoomFiles.ConfirmMismatch;
+        if (on && PasswordBox.Password.Length == 0) return "Room password is not set. Cannot create room.";
+        if (on && ChatRoomFiles.PasswordProblem(PasswordBox.Password) is { } pw) return pw;
+        if (on && PasswordBox.Password != ConfirmBox.Password) return _text(0x4ef8, ChatRoomFiles.ConfirmMismatch);
         return null;
     }
 

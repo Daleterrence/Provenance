@@ -15,7 +15,7 @@ public sealed record ChatMember(int Key, string Name, bool Me, bool Master, bool
 
 // the snapshot's "chat", once chat's been used. States:
 //   search  "searching" -> "done" or "failed:..."
-//   room    "entering" -> "in" -> "left", or "failed:...", "kicked", "gone" (went without a kick), "lost"
+//   room    "entering" -> "in" -> "left", or "failed:...", "gone" (kicked or otherwise), "lost"
 public sealed record ChatRoomsSnapshot(long LineSeq,
                                        HookJob ZonesJob, IReadOnlyList<ChatZone> Zones,
                                        IReadOnlyList<ChatCategory> Categories,

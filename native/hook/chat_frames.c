@@ -15,8 +15,8 @@ typedef struct { char text[0x200]; char chan[0x40]; DWORD lo, hi; int whisper; }
 typedef struct { DWORD lo, hi; int key, member, away, master; WCHAR name[0x21]; } cr_person;
 typedef struct { DWORD seq, time; int kind, me, from, colour, emote; WCHAR name[0x21]; WCHAR text[0x201]; } cr_line;
 
-enum { CRK_SAY, CRK_ENTERED, CRK_LEFT, CRK_AWAY, CRK_BACK, CRK_MASTER, CRK_KICKED, CRK_WHISPER };
-static const char *const g_cr_kind[] = { "say", "entered", "left", "away", "back", "master", "kicked", "whisper" };
+enum { CRK_SAY, CRK_ENTERED, CRK_LEFT, CRK_AWAY, CRK_BACK, CRK_MASTER, CRK_KICKED, CRK_WHISPER, CRK_SPLIT };
+static const char *const g_cr_kind[] = { "say", "entered", "left", "away", "back", "master", "kicked", "whisper", "split" };
 
 enum { CR_OUT, CR_AWAY, CR_JOIN, CR_WHO, CR_TOPIC, CR_IN, CR_PART, CR_SETTOPIC, CR_MODE_N, CR_MODE_K, CR_MODE_L, CR_BYE };
 enum { CRW_NONE, CRW_CMD, CRW_MSG };
@@ -33,7 +33,7 @@ static cr_raw g_cr_raw[CR_RAW];
 static volatile LONG g_cr_raw_n;
 static int g_cr_raw_lost;
 
-static int g_cr_msg_kind = -1, g_cr_skip_topic, g_cr_reread, g_cr_kicked_me;
+static int g_cr_msg_kind = -1, g_cr_skip_topic, g_cr_reread;
 static ULONGLONG g_cr_out_by;
 static char g_cr_cancel_tok[48];
 static DWORD g_cr_written_seq;
@@ -49,6 +49,7 @@ static BYTE g_cr_slot[0x98];
 static BYTE g_cr_mem[0x40 * 16];
 static cr_person g_cr_people[CR_PEOPLE];
 static int g_cr_people_n, g_cr_next_key;
+static DWORD g_cr_master_lo, g_cr_master_hi;
 static cr_line g_cr_line[CR_LINES];
 static int g_cr_line_n, g_cr_line_next, g_cr_lines_dirty;
 static DWORD g_cr_seq;
@@ -277,7 +278,6 @@ static void chat_frame_parse(const WCHAR *w, DWORD lo, DWORD hi, int whisper)
     case L'a':
     case L'b':
         chat_frame_copy(name, 0x21, n > 8 ? w + 8 : L"", 0x20);
-        if (w[0] == L'b' && p && p->master && !lstrcmpW(name, g_cr_nick)) g_cr_kicked_me = 1;
         chat_frame_add_line(w[0] == L'a' ? CRK_MASTER : CRK_KICKED, 0, NULL, name, NULL);
         return;
     }
