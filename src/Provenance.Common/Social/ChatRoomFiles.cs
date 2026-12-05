@@ -31,8 +31,8 @@ public static class ChatRoomFiles
 
     public static bool Zones(int pid, string token) => HookFiles.WriteRequest(pid, HookContract.Requests.ChatZones, token);
 
-    public static bool Rooms(int pid, string token, int zone, int offset) =>
-        HookFiles.WriteRequest(pid, HookContract.Requests.ChatRooms, token, zone, offset);
+    public static bool Rooms(int pid, string token, int zone, int offset, bool page = false) =>
+        HookFiles.WriteRequest(pid, HookContract.Requests.ChatRooms, token, zone, offset, page ? "1" : "");
 
     public static bool Join(int pid, string token, string irc, bool hasPassword, string chatName) =>
         HookFiles.WriteRequest(pid, HookContract.Requests.ChatJoin, token, irc, hasPassword ? "1" : "", PolCharacters.Sendable(chatName));

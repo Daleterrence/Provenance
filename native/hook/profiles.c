@@ -52,7 +52,7 @@ static BYTE profiles_pic_level(BYTE *b, pdb_schema *s, const pdb_rec *rec, const
 static void profiles_search_done(const char *state);
 static void profiles_search_start(BYTE *b, db_job *j)
 {
-    int t = pc_pdb_search_start(b, g_srch_pib, &j->cond[0], &search_sort);
+    int t = db_search_start(b, g_srch_pib, &j->cond[0], &search_sort);
     if (t != NO_SLOT) base_log("friends: search start -> %d\r\n", t);
     if (t < 0 && t != NO_SLOT) { j->done(requests_failed(t)); return; }
     db_job_started(j, 0, t);

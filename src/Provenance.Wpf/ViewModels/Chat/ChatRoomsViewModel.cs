@@ -31,6 +31,7 @@ public sealed partial class ChatRoomsViewModel : ObservableObject, IDisposable
     private readonly System.Windows.Threading.DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private string? _zonesToken, _roomsToken, _joinToken;
     private string _roomIrc = "", _roomTitle = "";
+    private string? _leftToken;
     private long _seenSeq, _lastSeq, _joinSeq;
     private string? _lastNick;
     private bool _restoringZone, _quiet, _disposed, _joinLocked;
@@ -121,6 +122,7 @@ public sealed partial class ChatRoomsViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _zonesNote = "";
     [ObservableProperty] private string _roomsNote = "";
     [ObservableProperty] private string _pageText = "";
+    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(NextPageCommand), nameof(PreviousPageCommand))] private string? _listNote;
     [ObservableProperty] private string _busyText = "";
     [ObservableProperty] private string _roomName = "";
     [ObservableProperty] private string _roomCount = "";
@@ -165,7 +167,7 @@ public sealed partial class ChatRoomsViewModel : ObservableObject, IDisposable
         if (!ChatRoomFiles.Zones(pid, _zonesToken)) { _zonesToken = null; Unavailable = HookFailures.ChatRooms.NotNow; }
     }
 
-    private void RequestRooms(int offset)
+    private void RequestRooms(int offset, bool page = false)
     {
         if (SelectedZone is not { } z || Pid is not { } pid) return;
         _roomsToken = HookFiles.NewToken();
@@ -173,22 +175,23 @@ public sealed partial class ChatRoomsViewModel : ObservableObject, IDisposable
         RoomsNote = "Searching chat rooms...";
         Rooms.Clear();
         PageText = "";
-        if (!ChatRoomFiles.Rooms(pid, _roomsToken, z.Zone.Code, offset)) { Searching = false; RoomsNote = HookFailures.ChatRooms.NotNow; }
+        ListNote = null;
+        if (!ChatRoomFiles.Rooms(pid, _roomsToken, z.Zone.Code, offset, page)) { Searching = false; RoomsNote = HookFailures.ChatRooms.NotNow; }
     }
 
     private bool CanList => SelectedZone != null && !Searching && !Entering;
 
     [RelayCommand(CanExecute = nameof(CanList))]
-    private void UpdateList() => RequestRooms(Offset);
+    private void UpdateList() => RequestRooms(0);
 
-    private bool CanNext => CanList && Offset + ChatRoomFiles.PageSize < Total;
-    private bool CanPrevious => CanList && Offset > 0;
+    private bool CanNext => CanList && ListNote is null && Offset + ChatRoomFiles.PageSize < Total;
+    private bool CanPrevious => CanList && ListNote is null && Offset > 0;
 
     [RelayCommand(CanExecute = nameof(CanNext))]
-    private void NextPage() => RequestRooms(Offset + ChatRoomFiles.PageSize);
+    private void NextPage() => RequestRooms(Offset + ChatRoomFiles.PageSize, page: true);
 
     [RelayCommand(CanExecute = nameof(CanPrevious))]
-    private void PreviousPage() => RequestRooms(Math.Max(0, Offset - ChatRoomFiles.PageSize));
+    private void PreviousPage() => RequestRooms(Math.Max(0, Offset - ChatRoomFiles.PageSize), page: true);
 
     private bool CanEnter => SelectedRoom != null && !Entering && !Searching && Current == Page.Lobby && !_social.HandleSwitching;
 
@@ -216,6 +219,7 @@ public sealed partial class ChatRoomsViewModel : ObservableObject, IDisposable
     {
         _lastNick = nick;
         _joinToken = token;
+        _leftToken = null;
         _joinLocked = locked;
         _joinSeq = _lastSeq;
         _roomIrc = irc;
@@ -390,6 +394,7 @@ public sealed partial class ChatRoomsViewModel : ObservableObject, IDisposable
                 if (!withdrawn && !_quiet) ChatRoomFiles.Leave(pid, HookFiles.NewToken(), Entering ? _joinToken ?? "" : "");
             }
         }
+        if (Current == Page.Room) _leftToken = _joinToken;
         BackToLobby();
     }
 
@@ -399,8 +404,9 @@ public sealed partial class ChatRoomsViewModel : ObservableObject, IDisposable
         Dispose();
     }
 
-    private void BackToLobby()
+    private void BackToLobby(bool refresh = false)
     {
+        bool wasInRoom = Current == Page.Room;
         Current = Page.Lobby;
         Entering = false;
         BusyText = "";
@@ -419,6 +425,19 @@ public sealed partial class ChatRoomsViewModel : ObservableObject, IDisposable
         _roomIrc = "";
         SendCommand.NotifyCanExecuteChanged();
         ExitCommand.NotifyCanExecuteChanged();
+        if (refresh && wasInRoom) RefreshRooms();
+    }
+
+    private void RefreshRooms()
+    {
+        if (Available && !_disposed && !_social.GameRunning) RequestRooms(0);
+    }
+
+    private void ApplyLeft(ChatRoomsSnapshot chat)
+    {
+        if (_leftToken is null || chat.RoomJob.Token != _leftToken || chat.RoomJob.State is not ("left" or "gone")) return;
+        _leftToken = null;
+        RefreshRooms();
     }
 
     public ComposeRules ComposeRules => _rules ??= new()
@@ -492,6 +511,7 @@ public sealed partial class ChatRoomsViewModel : ObservableObject, IDisposable
         ApplyCategories(chat);
         ApplyZones(chat);
         ApplyRooms(chat);
+        ApplyLeft(chat);
         ApplyRoom(chat);
         ApplyLines(chat);
         ApplySend(chat);
@@ -537,6 +557,12 @@ public sealed partial class ChatRoomsViewModel : ObservableObject, IDisposable
         Searching = false;
         Rooms.Clear();
         if (chat.RoomsJob.State == "failed:no chat") { Unavailable = HookFailures.ChatRooms.NotNow; return; }
+        if (chat.RoomsJob.State == "failed:search gone")
+        {
+            RoomsNote = "";
+            ListNote = "Results not found. Press UPDATE LIST to search again.";
+            return;
+        }
         if (chat.RoomsJob.State != "done")
         {
             RoomsNote = HookFailures.ChatRooms.RoomListFailed(SocialRequests.FailReason(chat.RoomsJob.State));
@@ -589,20 +615,20 @@ public sealed partial class ChatRoomsViewModel : ObservableObject, IDisposable
                 RoomLocked = chat.Locked;
                 return;
             case "kicked":
-                BackToLobby();
+                BackToLobby(refresh: true);
                 ShowError($"You have been kicked\nfrom {title}.");
                 return;
             case "gone":
-                BackToLobby();
+                BackToLobby(refresh: true);
                 ShowError($"You're no longer in {title}.");
                 return;
             case "lost":
-                BackToLobby();
                 Unavailable = HookFailures.ChatRooms.NotNow;
+                BackToLobby();
                 ShowError("Communication error occurred during chat. Quitting PlayOnline Chat.");
                 return;
             case "left":
-                BackToLobby();
+                BackToLobby(refresh: true);
                 return;
         }
         if (!chat.RoomJob.State.StartsWith("failed", StringComparison.Ordinal)) return;

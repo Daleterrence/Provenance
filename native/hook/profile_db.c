@@ -116,6 +116,15 @@ static pdb_cond *db_where_character(BYTE *b, pdb_schema *s, DWORD *ctsid, unsign
     return pc_pdb_where(b, 2, &c[0], &c[1]);
 }
 
+/* the server hands a search's set number out again, so a kept set is only good until the next search */
+static int g_db_searches;
+static int db_search_start(BYTE *b, void *pib, void *where, void *sort)
+{
+    int t = pc_pdb_search_start(b, pib, where, sort);
+    if (t >= 0) g_db_searches++;
+    return t;
+}
+
 static void db_job_started(db_job *j, int phase, int t)
 {
     if (t == NO_SLOT) { j->step = 1 + 2 * phase; return; }

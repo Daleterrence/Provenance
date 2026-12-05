@@ -653,6 +653,7 @@ static void chat_room_end(BYTE *b)
     int s = chat_frame_session(b), r;
     ULONGLONG until = GetTickCount64() + 3000;
     if (g_cr.step) chat_list_db_abandon(b);
+    g_cr_kept = 0;
     if (g_s.cr_st == CR_OUT) return;
     if (s >= 0 && g_s.cr_wait != CRW_NONE) pc_chat_command_forget(b, s);
     g_s.cr_wait = CRW_NONE;

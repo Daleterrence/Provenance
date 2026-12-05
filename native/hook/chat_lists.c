@@ -5,7 +5,7 @@ typedef struct { char irc[64]; char topic[80]; int locked; DWORD people, capa, c
 
 static pdb_schema *g_cr_cpib, *g_cr_rpib;
 static pfb_hdr *g_cr_cpfb, *g_cr_rpfb;
-static int g_cr_set, g_cr_count;
+static int g_cr_set, g_cr_count, g_cr_kept, g_cr_paging;
 static char g_cr_ztok[48], g_cr_zstate[32] = "";
 static char g_cr_rtok[48], g_cr_rstate[32] = "";
 static struct { WORD code; DWORD rooms, people; } g_cr_zone[CR_ZONES];
@@ -63,10 +63,17 @@ static int g_cr_room_list;
 static void chat_list_db_done(const char *state);
 static void chat_list_db_start(BYTE *b, db_job *j)
 {
-    int t = g_cr_room_list ? pc_pdb_search_start(b, g_cr_rpib, j->where, g_cr_sortby)
-                       : pc_pdb_search_start(b, g_cr_cpib, NULL, NULL);
+    int t = g_cr_room_list ? db_search_start(b, g_cr_rpib, j->where, g_cr_sortby)
+                       : db_search_start(b, g_cr_cpib, NULL, NULL);
     if (t < 0 && t != NO_SLOT) { j->done(requests_failed(t)); return; }
+    if (t >= 0 && g_cr_room_list) g_cr_kept = g_db_searches;
     db_job_started(j, 0, t);
+}
+static void chat_list_fetch_failed(db_job *j, int r)
+{
+    if (!g_cr_paging) { j->done(requests_failed(r)); return; }
+    base_log("chat rooms: the room search's set is gone (%d), the page isn't shown\r\n", r);
+    j->done("failed:search gone");
 }
 static void chat_list_db_fetch(BYTE *b, db_job *j)
 {
@@ -74,8 +81,16 @@ static void chat_list_db_fetch(BYTE *b, db_job *j)
     if (g_cr_room_list) r = pc_pdb_search_fetch(b, g_cr_set, g_cr_rpib, g_cr_roff,
                                                                                g_cr_roff + 100, j->rec);
     else r = pc_pdb_search_fetch(b, g_cr_set, g_cr_cpib, 0, g_cr_count, j->rec);
-    if (r < 0 && r != NO_SLOT) { j->done(requests_failed(r)); return; }
+    if (r < 0 && r != NO_SLOT) { chat_list_fetch_failed(j, r); return; }
     db_job_started(j, 1, r);
+}
+static void chat_list_db_rows(BYTE *b, db_job *j, int rows)
+{
+    DWORD size = (g_cr_room_list ? g_cr_rpib : g_cr_cpib)->rec_size;
+    j->rec = (DWORD)rows > (0x7fffffffu - 64) / size ? NULL
+           : HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, (SIZE_T)size * rows + 64);
+    if (!j->rec) { chat_list_db_done("failed:alloc"); return; }
+    chat_list_db_fetch(b, j);
 }
 static void chat_list_db_go(BYTE *b, db_job *j)
 {
@@ -86,6 +101,7 @@ static db_job g_cr = { .job = -1, .state = g_cr_zstate, .cap = 32, .done = chat_
 static void chat_list_db_done(const char *state)
 {
     db_job_done(&g_cr, state);
+    if (g_cr_room_list && (lstrcmpA(state, "done") || !g_cr_rtotal)) g_cr_kept = 0;
     base_log("chat rooms: %s %s\r\n", g_cr_room_list ? "room list" : "zone list", state);
     g_snap_dirty = 1;
 }
@@ -112,7 +128,7 @@ static void chat_list_parse_zones(BYTE *b)
 {
     int guard = 0;
     for (int i = 0; i < g_cr_zone_n; i++) g_cr_zone[i].rooms = g_cr_zone[i].people = 0;
-    for (BYTE *rec = (BYTE *)g_cr.rec; rec && guard++ < CR_ZONES * 2; rec = *(BYTE **)rec) {
+    for (BYTE *rec = (BYTE *)g_cr.rec; rec && guard++ < g_cr_count; rec = *(BYTE **)rec) {
         DWORD z;
         if (!*(DWORD *)(rec + 0xc)) continue;
         z = chat_list_u(b, g_cr_cpib, "z_zone", (pdb_rec *)rec, 0);
@@ -121,6 +137,23 @@ static void chat_list_parse_zones(BYTE *b)
                 g_cr_zone[i].rooms = chat_list_u(b, g_cr_cpib, "z_count", (pdb_rec *)rec, 0);
                 g_cr_zone[i].people = chat_list_u(b, g_cr_cpib, "z_spers", (pdb_rec *)rec, 0);
             }
+    }
+}
+/* the viewer reads a and c once, before its swaps (app.dll 0x1006f94a in 1.18.15f) */
+static void chat_list_own_language_first(BYTE *b)
+{
+    char mine[8];
+    wsprintfA(mine, "%02x", pc_viewer_language_or(b, 0) & 0xff);
+    for (int i = 0; i < g_cr_rooms_n && g_cr_rooms[i].irc[4] != 'U'; i++) {
+        char a = g_cr_rooms[i].irc[1], c = g_cr_rooms[i].irc[2];
+        for (int j = 0; j < i; j++) {
+            cr_room *e = &g_cr_rooms[j], t;
+            if ((e->irc[1] == mine[0] && e->irc[2] == mine[1]) ||
+                !((a == mine[0] && c == mine[1]) || a < e->irc[1] || (a == e->irc[1] && c < e->irc[2]))) continue;
+            t = *e;
+            *e = g_cr_rooms[i];
+            g_cr_rooms[i] = t;
+        }
     }
 }
 static void chat_list_parse_rooms(BYTE *b)
@@ -152,6 +185,7 @@ static void chat_list_parse_rooms(BYTE *b)
         r->cate[2] = (WORD)chat_list_u(b, g_cr_rpib, "z_cate2", pr, 0);
         g_cr_rooms_n++;
     }
+    if (!g_cr_roff) chat_list_own_language_first(b);
 }
 static int chat_list_part_there(const pfb_tab *t, int i, int k)
 {
@@ -191,36 +225,19 @@ static void chat_list_zones_request(BYTE *b)
     p = buf;
     lstrcpynA(g_cr_ztok, requests_line(&p), sizeof g_cr_ztok);
     chat_list_db_which(0);
+    g_cr_paging = 0;
     if (chat_frame_session(b) < 0) { chat_list_db_done("failed:no chat"); return; }
     if (!chat_list_db_load(b, 0)) { chat_list_db_done("failed:no schema"); return; }
     lstrcpyA(g_cr_zstate, "searching");
     g_snap_dirty = 1;
     chat_list_db_start(b, &g_cr);
 }
-static void chat_list_rooms_request(BYTE *b)
+static void chat_list_rooms_search(BYTE *b)
 {
-    char buf[128], *p;
-    int zone, off;
-    if (requests_take(REQ_CHATROOMS, buf, sizeof buf) < 0) return;
-    g_cr_used = 1;
-    g_s.db_last = GetTickCount64();
-    p = buf;
-    lstrcpynA(g_cr_rtok, requests_line(&p), sizeof g_cr_rtok);
-    g_cr_rooms_n = g_cr_rtotal = 0;
-    chat_list_db_which(1);
-    if (!requests_parse_num(requests_line(&p), 5, &zone) || !requests_parse_num(requests_line(&p), 5, &off) ||
-        off % 100 || off > 9900) {
-        chat_list_db_done("failed:bad request");
-        return;
-    }
-    if (chat_frame_session(b) < 0) { chat_list_db_done("failed:no chat"); return; }
-    if (!chat_list_db_load(b, 1)) { chat_list_db_done("failed:no schema"); return; }
-    if (!chat_list_zone_known((DWORD)zone)) { chat_list_db_done("failed:bad zone"); return; }
-    g_cr_rzone = zone;
-    g_cr_roff = off;
+    g_cr_kept = g_cr_paging = g_cr_roff = g_cr_rtotal = 0;
     /* the viewer's plain list: this zone, z_capa op 3 against 1, official rooms first then by name */
     memset(g_cr.cond, 0, sizeof g_cr.cond);
-    g_cr_vzone = (DWORD)zone;
+    g_cr_vzone = (DWORD)g_cr_rzone;
     g_cr_vcapa = 1;
     pc_pdb_item_set(b, g_cr_rpib, &g_cr.cond[0].item, "z_zone", &g_cr_vzone, 1);
     pc_pdb_cond_text(b, &g_cr.cond[0], 1, NULL);
@@ -237,17 +254,46 @@ static void chat_list_rooms_request(BYTE *b)
     g_cr_sortby[1].order = 1;
     g_cr_sortby[1].field = (BYTE)pc_pdb_field_index(b, g_cr_rpib, "z_topic");
     g_cr_sortby[1].next = NULL;
-    base_log("chat rooms: room list for zone %d from %d\r\n", zone, off);
+    base_log("chat rooms: room list for zone %d\r\n", g_cr_rzone);
+    chat_list_db_start(b, &g_cr);
+}
+static void chat_list_rooms_request(BYTE *b)
+{
+    char buf[128], *p;
+    int zone, off, page, paging;
+    if (requests_take(REQ_CHATROOMS, buf, sizeof buf) < 0) return;
+    g_cr_used = 1;
+    g_s.db_last = GetTickCount64();
+    p = buf;
+    lstrcpynA(g_cr_rtok, requests_line(&p), sizeof g_cr_rtok);
+    g_cr_rooms_n = g_cr_rtotal = 0;
+    chat_list_db_which(1);
+    if (!requests_parse_num(requests_line(&p), 5, &zone) || !requests_parse_num(requests_line(&p), 5, &off) ||
+        off % 100 || off > 9900) {
+        chat_list_db_done("failed:bad request");
+        return;
+    }
+    if (chat_frame_session(b) < 0) { chat_list_db_done("failed:no chat"); return; }
+    if (!chat_list_db_load(b, 1)) { chat_list_db_done("failed:no schema"); return; }
+    if (!chat_list_zone_known((DWORD)zone)) { chat_list_db_done("failed:bad zone"); return; }
+    page = requests_line(&p)[0] != 0;
+    paging = page && g_cr_kept && g_cr_kept == g_db_searches && zone == g_cr_rzone && off < g_cr_count;
+    if (page && !paging) { chat_list_db_done("failed:search gone"); return; }
+    g_cr_rzone = zone;
     lstrcpyA(g_cr_rstate, "searching");
     g_snap_dirty = 1;
-    chat_list_db_start(b, &g_cr);
+    if (!paging) { chat_list_rooms_search(b); return; }
+    g_cr_paging = 1;
+    g_cr_roff = off;
+    g_cr_rtotal = g_cr_count;
+    base_log("chat rooms: room list for zone %d, the page from %d\r\n", zone, off);
+    chat_list_db_rows(b, &g_cr, 100);
 }
 
 static void chat_list_db_pump(BYTE *b)
 {
     db_job *j = &g_cr;
     int rooms = g_cr_room_list, r;
-    pdb_schema *s = rooms ? g_cr_rpib : g_cr_cpib;
     if (j->step == 1 || j->step == 3) { db_job_waiting(b, j, 1); return; }
     if (j->step == 2) {
         int set = -1, count = 0;
@@ -263,21 +309,14 @@ static void chat_list_db_pump(BYTE *b)
         if (r < 0) { chat_list_db_done(requests_failed(r)); return; }
         g_cr_set = set;
         g_cr_count = count;
-        if (rooms) {
-            g_cr_rtotal = count;
-            while (g_cr_roff > count && g_cr_roff >= 100) g_cr_roff -= 100;
-            if (g_cr_roff > count) g_cr_roff = 0;
-        }
-        if (!rooms && count > CR_ZONES) g_cr_count = count = CR_ZONES;
-        j->rec = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, (SIZE_T)s->rec_size * 100 + 64);
-        if (!j->rec) { chat_list_db_done("failed:alloc"); return; }
-        chat_list_db_fetch(b, j);
+        if (rooms) g_cr_rtotal = count;
+        chat_list_db_rows(b, j, rooms ? 100 : count);
         return;
     }
     r = pc_pdb_search_fetch_check(b, j->job);
     if (db_job_pending(b, j, r, 0)) return;
     j->job = -1;
-    if (r < 0) { chat_list_db_done(requests_failed(r)); return; }
+    if (r < 0) { chat_list_fetch_failed(j, r); return; }
     if (rooms) chat_list_parse_rooms(b); else chat_list_parse_zones(b);
     chat_list_db_done("done");
 }

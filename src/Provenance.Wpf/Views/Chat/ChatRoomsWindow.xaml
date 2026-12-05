@@ -159,6 +159,9 @@
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>
+                <TextBlock Grid.Row="2" Margin="24" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="14" TextWrapping="Wrap"
+                           TextAlignment="Center" Foreground="{DynamicResource Text.3}" IsHitTestVisible="False" Text="{Binding ListNote}"
+                           Visibility="{Binding ListNote, Converter={StaticResource NullToVisibilityConverter}}" />
                 <Border Grid.Row="3" Style="{StaticResource FooterBar}">
                     <Grid ColumnDefinitions="Auto,Auto,*,Auto">
                         <Button Style="{StaticResource PolButton}" FontSize="12" Padding="8,0" Content="PREVIOUS 100"

@@ -185,7 +185,7 @@ static void handles_request(BYTE *b)
         lstrcpyA(g_s.handle_state, "working");
         base_log("handles: switch from slot %d to slot %d\r\n", cur, slot);
         g_snap_dirty = 1;
-        if (chat_room_open()) chat_room_end(b);
+        chat_room_end(b);
         if (group_chat_open() || group_chat_joined(b)) group_chat_end(b, "left:handle", 0);
         handles_switch_start(b);
         if (handles_switching()) handles_writes_refuse();
