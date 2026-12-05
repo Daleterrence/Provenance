@@ -6,7 +6,7 @@ enum {
 enum { FX_FREE, FX_QUEUED, FX_PRINTED };
 enum { FX_IN, FX_NOTE, FX_BOUNCE, FX_MOVE, FX_FRIEND, FX_PLAYING };
 enum { FX_ICON_NONE, FX_ICON_POL, FX_ICON_AWAY, FX_ICON_FFXI, FX_ICON_INFO };
-enum { FX_CMD_NONE, FX_CMD_M, FX_CMD_RM };
+enum { FX_CMD_NONE, FX_CMD_PM, FX_CMD_RM };
 enum { FX_SENDS = 4, FX_SEND_GAP_MS = 5000, FX_LINE_IN = 150, FX_PLAIN = 0x800, FX_SENT_IDS = 64, FX_COPIES = 4, FX_FRIEND_LINES = 4, FX_FRIEND_RING = 8, FX_FRIEND_BURST = 4 };
 enum { FX_CMD_FR = FX_CMD_RM + 1, FX_WAITING = 16, FX_ANSWER_MS = 30000, FX_NAMES_MAX = 0x40000, FX_STOP_GRACE_MS = 10000, FX_NAME_WAIT_MS = 25000,
        FX_ICON_OFF_MS = 30000, FX_ICON_FAULTS = 3, FX_LIST_MAX = 4096, FX_PIECES_MAX = 16, FX_ANSWER_LATE_MS = 60000 };
@@ -412,7 +412,7 @@ static char *fx_name_end(BYTE *b, int kind, char *p)
         if (e > p && e[-1] != ' ') {
             keep = *e;
             *e = 0;
-            if (kind == FX_CMD_M ? fx_friend(b, p, &s) : fx_req_find(p, &r)) best = e;
+            if (kind == FX_CMD_PM ? fx_friend(b, p, &s) : fx_req_find(p, &r)) best = e;
             *e = keep;
         }
         if (!*e) break;
@@ -433,11 +433,11 @@ static int fx_parse(BYTE *b, char *line, char **who, char **text)
     while (*p && *p != ' ') p++;
     if (*p) *p++ = 0;
     while (*p == ' ') p++;
-    if (!lstrcmpiA(cmd, "/m")) kind = FX_CMD_M;
+    if (!lstrcmpiA(cmd, "/pm")) kind = FX_CMD_PM;
     else if (!lstrcmpiA(cmd, "/rm")) kind = FX_CMD_RM;
     else if (!lstrcmpiA(cmd, "/fr")) kind = FX_CMD_FR;
     else return FX_CMD_NONE;
-    if (kind == FX_CMD_M || kind == FX_CMD_FR) {
+    if (kind == FX_CMD_PM || kind == FX_CMD_FR) {
         if (*p == '"') {
             *who = ++p;
             while (*p && *p != '"') p++;
@@ -753,7 +753,7 @@ static void fx_command(BYTE *b)
     }
     if (g_fx.nsends + iw_send_held() >= FX_SENDS) {
         fx_print(FX_ICON_NONE, g_fx_red, g_fx_not_sent, "", "");
-        base_log("ffxi: a %s didn't go, four are already waiting\r\n", kind == FX_CMD_M ? "/m" : "/rm");
+        base_log("ffxi: a %s didn't go, four are already waiting\r\n", kind == FX_CMD_PM ? "/pm" : "/rm");
         return;
     }
     s = &g_fx.sends[g_fx.nsends];
@@ -762,7 +762,7 @@ static void fx_command(BYTE *b)
     fx_plain(raw, plain, sizeof plain);
     g_fx_step = "";
     fx_clean((const BYTE *)plain, lstrlenA(plain), s->text, TEXT_MAX_BYTES + 1);
-    if (kind == FX_CMD_M && !fx_friend(b, who, s)) s->name[0] = 0;
+    if (kind == FX_CMD_PM && !fx_friend(b, who, s)) s->name[0] = 0;
     if (kind == FX_CMD_RM && g_fx.last_name[0]) {
         s->lo = g_fx.last_lo;
         s->hi = g_fx.last_hi;
@@ -776,8 +776,8 @@ static void fx_command(BYTE *b)
             fx_clean((const BYTE *)who, lstrlenA(who), name, FX_NAME);
             fx_print(FX_ICON_NONE, g_fx_red, name, g_fx_no_friend, "");
         } else fx_print(FX_ICON_NONE, g_fx_red, g_fx_not_sent, "", "");
-        base_log("ffxi: a %s didn't go, %s\r\n", kind == FX_CMD_M ? "/m" : "/rm",
-                 !s->name[0] ? (kind == FX_CMD_M ? "no friend by that name" : "nobody to reply to yet") : "nothing to send");
+        base_log("ffxi: a %s didn't go, %s\r\n", kind == FX_CMD_PM ? "/pm" : "/rm",
+                 !s->name[0] ? (kind == FX_CMD_PM ? "no friend by that name" : "nobody to reply to yet") : "nothing to send");
         return;
     }
     g_fx.nsends++;
@@ -791,7 +791,7 @@ static const BYTE *__cdecl fx_lookup(const BYTE *table, const char *token)
     const BYTE *r = g_fx.lookup(table, token);
     if (r || g_fx.off || !g_fx.watching || !token) return r;
     __try {
-        if (!lstrcmpiA(token, "/m") || !lstrcmpiA(token, "/rm") || (fx_answers() && !lstrcmpiA(token, "/fr"))) fx_command(g_ig.b);
+        if (!lstrcmpiA(token, "/pm") || !lstrcmpiA(token, "/rm") || (fx_answers() && !lstrcmpiA(token, "/fr"))) fx_command(g_ig.b);
     } __except (fx_caught(GetExceptionInformation())) {
         fx_fault("in a chat command", g_fx_step);
         g_fx_step = "";
@@ -815,7 +815,7 @@ static BYTE *fx_build(BYTE *b, const fx_send *s)
     return msg;
 }
 
-/* why is what the app's told when one of its own sends fails, a /m gets the red line instead */
+/* why is what the app's told when one of its own sends fails, a /pm gets the red line instead */
 static void fx_send_done(int ok, const char *why)
 {
     int i;
@@ -961,13 +961,13 @@ static void fx_patch(void)
     fx_find_unread();
     base_log("ffxi: unread count and friend mark repointed, they pass through till the player's in the world\r\n");
     if (!pc_addr_found(AT_FX_LOOKUP_CALL) || !pc_addr_found(AT_FX_EXPANDED)) {
-        base_log("ffxi: no command lookup in this build, no /m or /rm this time\r\n");
+        base_log("ffxi: no command lookup in this build, no /pm or /rm this time\r\n");
     } else if (fx_repoint(AT_FX_LOOKUP_CALL, (void *)fx_lookup, &g_fx.lookup_was, &lookup)) {
         g_fx.lookup = (fx_lookup_fn)lookup;
         g_fx.commands = 1;
-        base_log("ffxi: /m and /rm are caught after the game's own commands\r\n");
+        base_log("ffxi: /pm and /rm are caught after the game's own commands\r\n");
     } else {
-        base_log("ffxi: the command lookup isn't a call into FFXiMain, no /m or /rm this time\r\n");
+        base_log("ffxi: the command lookup isn't a call into FFXiMain, no /pm or /rm this time\r\n");
     }
 }
 static void fx_unpatch(void)

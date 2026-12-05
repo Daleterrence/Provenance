@@ -91,7 +91,7 @@ static void iw_send_result(const char *token, const char *state, const BYTE *msg
 }
 static void iw_answer_result(const char *token, const char *state) { iw_send_result(token, state, NULL); }
 
-/* a /m or /rm that went, kept for the app's own conversation. Game thread, under the lock */
+/* a /pm or /rm that went, kept for the app's own conversation. Game thread, under the lock */
 static void iw_game_sent(const BYTE *msg)
 {
     iw_sent *s = &g_iw_sent[g_iw_sent_next];
