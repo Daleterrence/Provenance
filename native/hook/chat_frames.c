@@ -140,12 +140,14 @@ static void chat_frame_u8(const WCHAR *w, char *out, int cap)
     m = n > 0 ? WideCharToMultiByte(CP_UTF8, 0, w, n, out, cap - 1, NULL, NULL) : 0;
     out[m > 0 ? m : 0] = 0;
 }
-static void chat_frame_copy(WCHAR *out, int cap, const WCHAR *src, int n)
+static void chat_frame_copy_but(WCHAR *out, int cap, const WCHAR *src, int n, WCHAR keep)
 {
     int i;
-    for (i = 0; i < n && i < cap - 1 && src[i]; i++) out[i] = src[i] < 0x20 ? L' ' : src[i];
+    for (i = 0; i < n && i < cap - 1 && src[i]; i++) out[i] = src[i] < 0x20 && src[i] != keep ? L' ' : src[i];
     out[i] = 0;
 }
+static void chat_frame_copy(WCHAR *out, int cap, const WCHAR *src, int n) { chat_frame_copy_but(out, cap, src, n, 0); }
+static void chat_frame_text(WCHAR *out, int cap, const WCHAR *src, int n) { chat_frame_copy_but(out, cap, src, n, L'\n'); }
 
 static cr_person *chat_frame_person_for(DWORD lo, DWORD hi, int add)
 {
@@ -188,7 +190,7 @@ static cr_line *chat_frame_add_line(int kind, int me, const cr_person *p, const 
     l->me = me;
     l->from = p ? p->key : 0;
     chat_frame_copy(l->name, 0x21, name ? name : L"", 0x20);
-    chat_frame_copy(l->text, 0x201, text ? text : L"", 0x200);
+    chat_frame_text(l->text, 0x201, text ? text : L"", 0x200);
     g_cr_line_next = (g_cr_line_next + 1) % CR_LINES;
     if (g_cr_line_n < CR_LINES) g_cr_line_n++;
     g_cr_lines_dirty = 1;
@@ -219,7 +221,7 @@ static void chat_frame_parse(const WCHAR *w, DWORD lo, DWORD hi, int whisper)
     if (whisper) {
         if (w[0] != L'1' || n < 6 || (tab = chat_frame_tab(w, n, 6)) < 0 || !(p = chat_frame_person_for(lo, hi, 0)) || !p->member) return;
         chat_frame_copy(name, 0x21, w + 6, tab - 6);
-        chat_frame_copy(text, 0x201, tab + 3 <= n ? w + tab + 3 : L"", 0x200);
+        chat_frame_text(text, 0x201, tab + 3 <= n ? w + tab + 3 : L"", 0x200);
         if (name[0]) lstrcpyW(p->name, name);
         chat_frame_add_line(CRK_WHISPER, 0, p, name, text);
         return;
@@ -229,7 +231,7 @@ static void chat_frame_parse(const WCHAR *w, DWORD lo, DWORD hi, int whisper)
     case L'0':
         if (n < 6 || (tab = chat_frame_tab(w, n, 6)) < 0) return;
         chat_frame_copy(name, 0x21, w + 6, tab - 6);
-        chat_frame_copy(text, 0x201, tab + 3 <= n ? w + tab + 3 : L"", 0x200);
+        chat_frame_text(text, 0x201, tab + 3 <= n ? w + tab + 3 : L"", 0x200);
         if (p && name[0]) lstrcpyW(p->name, name);
         {
             cr_line *l = chat_frame_add_line(CRK_SAY, 0, p, name, text);
@@ -263,7 +265,7 @@ static void chat_frame_parse(const WCHAR *w, DWORD lo, DWORD hi, int whisper)
         if (p && name[0]) lstrcpyW(p->name, name);
         if (tab + 3 < n && w[tab + 3] == L'0') {
             int at = tab + 3 + (tab - 6) + 2;
-            chat_frame_copy(text, 0x201, at < n ? w + at : L"", 0x200);
+            chat_frame_text(text, 0x201, at < n ? w + at : L"", 0x200);
             for (int i = 0; text[i]; i++) if (text[i] == L'\t') { text[i] = 0; break; }
             if (p) p->away = 1;
             chat_frame_add_line(CRK_AWAY, 0, p, name, text);

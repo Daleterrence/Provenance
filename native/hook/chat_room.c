@@ -9,6 +9,8 @@ static void chat_room_raw_pump(BYTE *b)
     for (LONG i = 0; i < n; i++) {
         if (!g_s.cr_open || (!g_cr_raw[i].whisper && lstrcmpiA(g_cr_raw[i].chan, g_cr_room) != 0)) continue;
         chat_frame_wide(b, g_cr_raw[i].text, w, 0x220);
+        /* the viewer sends a line break as 0x07 */
+        for (int k = 0; w[k]; k++) if (w[k] == 7) w[k] = L'\n';
         chat_frame_parse(w, g_cr_raw[i].lo, g_cr_raw[i].hi, g_cr_raw[i].whisper);
     }
     g_cr_raw_n = 0;
