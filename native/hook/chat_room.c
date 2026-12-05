@@ -46,7 +46,7 @@ static int chat_room_members(BYTE *b)
     for (int i = 0; i < g_cr_people_n; i++) {
         cr_person *p = &g_cr_people[i];
         if (seen[i] || !p->member) continue;
-        p->member = p->master = p->answered = 0;
+        p->member = p->master = 0;
         if (!chat_frame_is_me(p->lo, p->hi)) chat_frame_add_line(CRK_LEFT, 0, p, p->name, NULL);
     }
     g_snap_dirty = 1;
@@ -56,6 +56,7 @@ static int chat_room_members(BYTE *b)
 static void chat_room_clear(void)
 {
     g_s.cr_open = g_s.cr_hello = g_s.cr_replies = g_cr_reread = g_cr_skip_topic = g_cr_kicked_me = 0;
+    g_cr_out_by = 0;
     g_cr_people_n = g_cr_next_key = 0;
     g_cr_raw_n = 0;
     memset(g_cr_slot, 0, sizeof g_cr_slot);
@@ -163,14 +164,31 @@ static void chat_room_left(const char *state)
     SecureZeroMemory(g_cr_newkey, sizeof g_cr_newkey);
     g_s.cr_leave = 0;
     chat_room_go(CR_OUT);
-    chat_room_state(state);
+    if (lstrcmpA(g_cr_state, state)) chat_room_state(state);
+    g_snap_dirty = 1;
     g_cr_part_state[0] = 0;
+}
+static void chat_room_leave_as(const char *state)
+{
+    lstrcpynA(g_cr_part_state, state, sizeof g_cr_part_state);
+    chat_room_state(g_cr_part_state);
+    g_s.cr_wait = CRW_NONE;
+    g_s.cr_leave = 1;
+    chat_room_go(CR_PART);
+}
+static void chat_room_parted(void)
+{
+    if (!g_cr_part_state[0]) lstrcpyA(g_cr_part_state, "left");
+    if (lstrcmpA(g_cr_state, g_cr_part_state)) chat_room_state(g_cr_part_state);
+    g_cr_msg_kind = -1;
+    chat_room_go(CR_BYE);
+    g_cr_out_by = GetTickCount64() + CR_BYE_MS;
 }
 static void chat_room_step_done(BYTE *b, int r)
 {
     int st = g_s.cr_st;
     g_s.cr_wait = CRW_NONE;
-    if (st == CR_PART) { chat_room_left(g_cr_part_state[0] ? g_cr_part_state : "left"); return; }
+    if (st == CR_PART) { chat_room_parted(); return; }
     if (st == CR_AWAY) {
         if (r < 0) base_log("chat rooms: AWAY answered %d, entering anyway\r\n", r);
         if (g_s.cr_leave) { chat_room_left("left"); return; }
@@ -237,6 +255,11 @@ static int chat_room_privmsg(BYTE *b, const char *frame)
     return pc_chat_privmsg(b, s, 0, 0, g_cr_room, frame);
 }
 
+static void chat_room_frame_over(int kind)
+{
+    if (kind == CRM_BYE) chat_room_left(g_cr_part_state);
+    else if (kind >= CRM_KEY) chat_room_master_next();
+}
 static int chat_room_msg_ready(void)
 {
     return (g_s.cr_st == CR_IN || g_s.cr_st == CR_SETTOPIC) && g_s.cr_wait == CRW_NONE && !g_s.cr_leave;
@@ -253,7 +276,7 @@ static void chat_room_msg_start(BYTE *b, int kind)
         g_cr_msg_kind = -1;
         base_log("chat rooms: PRIVMSG (%d) refused %d\r\n", kind, r);
         if (kind == CRM_SAY) chat_room_send_state("failed:busy");
-        if (kind >= CRM_KEY) chat_room_master_next();
+        chat_room_frame_over(kind);
         return;
     }
     g_cr_msg_kind = kind;
@@ -276,8 +299,8 @@ static void chat_room_msg_done(int r, const char *why)
     g_s.cr_wait = CRW_NONE;
     g_cr_msg_kind = -1;
     if (kind == CRM_SAY) chat_room_send_state(why ? why : r > 0 ? "sent" : requests_failed(r));
-    else if (why || r < 0) base_log("chat rooms: frame %d answered %d\r\n", kind, r);
-    if (kind >= CRM_KEY) chat_room_master_next();
+    else if (kind != CRM_BYE && (why || r < 0)) base_log("chat rooms: frame %d answered %d\r\n", kind, r);
+    chat_room_frame_over(kind);
 }
 
 static void chat_room_send_request(BYTE *b)
@@ -311,7 +334,7 @@ static void chat_room_send_request(BYTE *b)
 static void chat_room_frame_out(BYTE *b, int type)
 {
     static WCHAR w[0x100];
-    chat_frame_hello(type, w);
+    chat_frame_hello(b, type, w);
     if (chat_frame_sjis(b, w, g_cr_frame, sizeof g_cr_frame) < 0) {
         base_log("chat rooms: frame %d doesn't convert\r\n", type); return;
     }
@@ -327,7 +350,7 @@ static void chat_room_frame_tail(BYTE *b, int type, const WCHAR *tail)
     lstrcpynW(w + 8, tail, 0x40);
     if (chat_frame_sjis(b, w, g_cr_frame, sizeof g_cr_frame) < 0) {
         base_log("chat rooms: frame %d doesn't convert\r\n", type);
-        chat_room_master_next();
+        chat_room_frame_over(type);
         return;
     }
     g_s.cr_tries = 0;
@@ -527,7 +550,13 @@ static void chat_room_in_room_pump(BYTE *b, int ctl)
     if (s < 0) {
         if (g_s.cr_wait != CRW_NONE && g_cr_msg_kind == CRM_SAY) chat_room_send_state("failed:link");
         g_s.cr_wait = CRW_NONE;
-        chat_room_left(g_s.cr_st == CR_IN || g_s.cr_st == CR_PART ? "lost" : "failed:link");
+        chat_room_left(g_s.cr_st == CR_BYE ? g_cr_part_state : g_s.cr_st == CR_IN || g_s.cr_st == CR_PART ? "lost" : "failed:link");
+        return;
+    }
+    if (g_cr_out_by && GetTickCount64() >= g_cr_out_by) {
+        if (g_s.cr_wait != CRW_NONE) pc_chat_command_forget(b, s);
+        base_log("chat rooms: step %d given up after %us\r\n", g_s.cr_st, CR_BYE_MS / 1000);
+        chat_room_left(g_cr_part_state[0] ? g_cr_part_state : "left");
         return;
     }
     if (g_s.cr_wait == CRW_CMD || g_s.cr_wait == CRW_MSG) {
@@ -567,13 +596,23 @@ static void chat_room_in_room_pump(BYTE *b, int ctl)
     }
     if (g_s.cr_leave) {
         if (g_s.cr_st == CR_AWAY || g_s.cr_st == CR_JOIN) { chat_room_left("left"); return; }
-        if (g_s.cr_st != CR_PART) chat_room_go(CR_PART);
+        if (g_s.cr_st != CR_PART && g_s.cr_st != CR_BYE) chat_room_go(CR_PART);
+    }
+    if (g_s.cr_st == CR_BYE) {
+        if (group_chat_busy()) return;
+        if (g_cr_msg_kind == CRM_BYE) chat_room_msg_start(b, CRM_BYE);
+        else chat_room_frame_tail(b, CRM_BYE, L"");
+        return;
     }
     if (g_s.cr_st == CR_IN) {
         if (pc_has(b, SV_CHAT_CHANGED) && pc_chat_changed(b, s)) g_cr_reread = 1;
         if (g_cr_reread) {
             g_cr_reread = 0;
-            if (!chat_room_members(b)) { chat_room_left(g_cr_kicked_me ? "kicked" : "gone"); return; }
+            if (!chat_room_members(b)) {
+                chat_room_leave_as(g_cr_kicked_me ? "kicked" : "gone");
+                g_cr_out_by = GetTickCount64() + CR_BYE_MS;
+                return;
+            }
         }
         if (group_chat_busy()) return;
         if (g_cr_msg_kind >= 0) {
@@ -684,7 +723,7 @@ static void chat_room_end(BYTE *b)
             Sleep(16);
         }
     }
-    chat_room_left("left");
+    chat_room_left(g_cr_part_state[0] ? g_cr_part_state : "left");
 }
 
 static void chat_room_write_lines(void)

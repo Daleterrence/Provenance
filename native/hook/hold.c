@@ -239,13 +239,15 @@ static void hold_play_drain(BYTE *b, const char *spath, DWORD ms)
 #define SIGN_OUT_DRAIN_MS 5000
 static void hold_sign_out(BYTE *b, const char *spath)
 {
-    ULONGLONG until = GetTickCount64() + SIGN_OUT_DRAIN_MS;
+    ULONGLONG until;
     DeleteFileA(spath);
     message_store_drop();
     hold_play_event_close();
     g_s.draining = 1;
     if (!g_lean) hold_store_requests(b);
     my_profile_abandon(b);
+    chat_room_end(b);
+    until = GetTickCount64() + SIGN_OUT_DRAIN_MS;
     while (hold_writes_pending() && GetTickCount64() < until)
         hold_drain_turn(b, !g_lean);
     hold_twin_deletes(b);

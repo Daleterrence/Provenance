@@ -2,8 +2,9 @@
 #define CR_RAW 128            /* matches the viewer's ring size, a busy room can land 3s of lines in one pump */
 #define CR_PEOPLE 128
 
-#define CR_REPLIES 8
+#define CR_REPLIES 4
 #define CR_WAIT_MS 360000
+#define CR_BYE_MS 5000
 #define CR_TRIES_ENTER 3600
 #define CR_TRIES 5
 #define CR_TRIES_FRAME 20
@@ -11,15 +12,15 @@
 #define CR_NAME_MAX 15
 
 typedef struct { char text[0x200]; char chan[0x40]; DWORD lo, hi; int whisper; } cr_raw;
-typedef struct { DWORD lo, hi; int key, member, away, master, answered; WCHAR name[0x21]; } cr_person;
+typedef struct { DWORD lo, hi; int key, member, away, master; WCHAR name[0x21]; } cr_person;
 typedef struct { DWORD seq, time; int kind, me, from, colour, emote; WCHAR name[0x21]; WCHAR text[0x201]; } cr_line;
 
 enum { CRK_SAY, CRK_ENTERED, CRK_LEFT, CRK_AWAY, CRK_BACK, CRK_MASTER, CRK_KICKED, CRK_WHISPER };
 static const char *const g_cr_kind[] = { "say", "entered", "left", "away", "back", "master", "kicked", "whisper" };
 
-enum { CR_OUT, CR_AWAY, CR_JOIN, CR_WHO, CR_TOPIC, CR_IN, CR_PART, CR_SETTOPIC, CR_MODE_N, CR_MODE_K, CR_MODE_L };
+enum { CR_OUT, CR_AWAY, CR_JOIN, CR_WHO, CR_TOPIC, CR_IN, CR_PART, CR_SETTOPIC, CR_MODE_N, CR_MODE_K, CR_MODE_L, CR_BYE };
 enum { CRW_NONE, CRW_CMD, CRW_MSG };
-enum { CRM_SAY, CRM_HELLO = 2, CRM_REPLY = 3, CRM_KEY = 7, CRM_MASTER = 10, CRM_KICK = 11 };
+enum { CRM_SAY, CRM_HELLO = 2, CRM_REPLY = 3, CRM_KEY = 7, CRM_BYE = 8, CRM_MASTER = 10, CRM_KICK = 11 };
 enum { MO_NONE, MO_KICK, MO_MASTER, MO_KEY, MO_SETTINGS };
 enum { MS_BAN, MS_KICKFRAME, MS_KICK, MS_OP, MS_OPFRAME, MS_UNKEY, MS_KEY, MS_KEYFRAME, MS_TOPIC, MS_LIMIT };
 #define CR_SLOT_TOPIC 0x33
@@ -33,6 +34,7 @@ static volatile LONG g_cr_raw_n;
 static int g_cr_raw_lost;
 
 static int g_cr_msg_kind = -1, g_cr_skip_topic, g_cr_reread, g_cr_kicked_me;
+static ULONGLONG g_cr_out_by;
 static char g_cr_cancel_tok[48];
 static DWORD g_cr_written_seq;
 static ULONGLONG g_cr_written_at;
@@ -168,6 +170,12 @@ static int chat_frame_is_me(DWORD lo, DWORD hi)
 {
     return g_cr_me && lo == (DWORD)g_cr_me && hi == (DWORD)(g_cr_me >> 32);
 }
+static int chat_frame_master_is_me(void)
+{
+    for (int i = 0; i < g_cr_people_n; i++)
+        if (g_cr_people[i].member && g_cr_people[i].master && chat_frame_is_me(g_cr_people[i].lo, g_cr_people[i].hi)) return 1;
+    return 0;
+}
 
 static cr_line *chat_frame_add_line(int kind, int me, const cr_person *p, const WCHAR *name, const WCHAR *text)
 {
@@ -247,10 +255,7 @@ static void chat_frame_parse(const WCHAR *w, DWORD lo, DWORD hi, int whisper)
         }
         if (w[0] == L'3') return;
         chat_frame_add_line(CRK_ENTERED, 0, p, name, NULL);
-        if (p && !p->answered && g_s.cr_open) {
-            p->answered = 1;
-            if (g_s.cr_replies < CR_REPLIES) g_s.cr_replies++;
-        }
+        if (g_s.cr_open && g_s.cr_replies < CR_REPLIES) g_s.cr_replies++;
         return;
     case L'9':
         if (n < 6 || (tab = chat_frame_tab(w, n, 6)) < 0) return;
@@ -276,20 +281,19 @@ static void chat_frame_parse(const WCHAR *w, DWORD lo, DWORD hi, int whisper)
     }
 }
 
-static void chat_frame_hello(int type, WCHAR *w)
+static void chat_frame_hello(BYTE *b, int type, WCHAR *w)
 {
-    wsprintfW(w, L"%xz000000000000000z0z000z000z000z000z000z000z000z000z0000000z0000000z000000000000000z000000000000000z0",
-              type);
-    w[101] = L'0';
-    w[102] = L'0';
-    w[103] = L'1';
+    int lang = pc_viewer_language_or(b, 0);
+    wsprintfW(w, L"%xz000000000000000z0z000z000z000z000z000z000z000z000z0000000z0000000z000000000000000z000000000000000z0%x%x1",
+              type, (lang >> 4) & 0xf, lang & 0xf);
     lstrcpynW(w + 104, g_cr_nick, CR_NAME_MAX + 1);
 }
 static void chat_frame_say(BYTE *b, const WCHAR *text, WCHAR *w, int cap)
 {
     static const WCHAR cc[] = L"0123456789abcdefghijklmn";
     int lang = pc_viewer_language_or(b, 0), n;
-    wsprintfW(w, L"%x%2x%2x%c", 0, 0, g_cr_emote, g_cr_colour < 0 ? L'0' : cc[g_cr_colour + 5]);
+    wsprintfW(w, L"%x%2x%2x%c", 0, 0, g_cr_emote,
+              g_cr_colour >= 0 ? cc[g_cr_colour + 5] : chat_frame_master_is_me() ? L'2' : L'0');
     lstrcatW(w, g_cr_nick);
     n = lstrlenW(w);
     wsprintfW(w + n, L"\t%02x", lang & 0xff);
