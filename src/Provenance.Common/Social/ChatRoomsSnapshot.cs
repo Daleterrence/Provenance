@@ -26,6 +26,8 @@ public sealed record ChatRoomsSnapshot(long LineSeq,
                                        HookJob SendJob)
 {
     public HookJob MasterJob { get; init; } = HookJob.None;
+    public string RoomName { get; init; } = "";
+    public IReadOnlyList<int> RoomCategories { get; init; } = [];
 
     public static ChatRoomsSnapshot? Read(JsonElement c)
     {
@@ -45,6 +47,8 @@ public sealed record ChatRoomsSnapshot(long LineSeq,
             Job(c, "send"))
         {
             MasterJob = Job(c, "master"),
+            RoomName = Str(room, "name"),
+            RoomCategories = Arr(room, "categories", n => n.TryGetInt32(out var v) ? v : 0),
         };
     }
 }

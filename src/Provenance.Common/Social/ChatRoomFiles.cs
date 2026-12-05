@@ -51,6 +51,10 @@ public static class ChatRoomFiles
         HookFiles.WriteRequest(pid, HookContract.Requests.ChatMaster, token, hasPassword ? "1" : "",
                                op switch { MasterOp.Kick => "kick", MasterOp.Master => "master", _ => "password" }, memberKey);
 
+    public static bool MasterSettings(int pid, string token, int occupancy, int members, int purpose, int language, string roomName) =>
+        HookFiles.WriteRequest(pid, HookContract.Requests.ChatMaster, token, "", "settings", 0, occupancy, members, purpose, language,
+                               PolCharacters.Sendable(roomName));
+
     public static bool Leave(int pid, string token, string joinToken = "") =>
         joinToken.Length > 0 ? HookFiles.WriteRequest(pid, HookContract.Requests.ChatLeave, token, joinToken)
                              : HookFiles.WriteRequest(pid, HookContract.Requests.ChatLeave, token);

@@ -20,6 +20,12 @@ static void chat_room_master_step(BYTE *b)
     case MS_OP: r = chat_room_mode(b, 0xc, g_cr_mlo, g_cr_mhi, NULL, 1); break;
     case MS_UNKEY: r = chat_room_mode(b, 8, 0, 0, g_cr_key, 0); break;
     case MS_KEY: r = chat_room_mode(b, 8, 0, 0, g_cr_newkey, 1); break;
+    case MS_TOPIC: {
+        int s = chat_frame_session(b);
+        r = s < 0 ? NO_CHAT_LINK : pc_chat_topic(b, s, g_cr_room, g_cr_new_topic);
+        break;
+    }
+    case MS_LIMIT: r = chat_room_mode(b, 9, 0, 0, g_cr_new_limit, 1); break;
     case MS_KICKFRAME:
         chat_frame_add_line(CRK_KICKED, 0, NULL, g_cr_mname, NULL);
         chat_room_frame_tail(b, CRM_KICK, g_cr_mname);
@@ -46,9 +52,11 @@ static void chat_room_master_step(BYTE *b)
 /* 401 (no such nick): the member's already gone */
 static void chat_room_master_done(int r)
 {
+    int step = g_cr_msteps[g_cr_mi];
     g_s.cr_wait = CRW_NONE;
-    if (r < 0) { chat_room_master_end(r == -0x1192 ? "failed:left" : requests_failed(r)); return; }
-    chat_room_master_next();
+    if (r == -0x11d9 && step == MS_LIMIT) chat_room_master_end("failed:occupancy");
+    else if (r < 0) chat_room_master_end(r == -0x1192 ? "failed:left" : requests_failed(r));
+    else chat_room_master_next();
 }
 static void chat_room_master_refused(const char *state)
 {
@@ -58,9 +66,32 @@ static void chat_room_master_refused(const char *state)
     g_snap_dirty = 1;
 }
 static int chat_room_password(const char *tok, char *key, int cap);
-static void chat_room_master_request(void)
+static const char *chat_room_settings(BYTE *b, char *p)
 {
-    char buf[256], *p, *tok, *haskey, *op, *key, nk[sizeof g_cr_newkey];
+    static WCHAR w[0x40];
+    char sj[0x80], *limit = requests_line(&p), *c0 = requests_line(&p), *c1 = requests_line(&p), *c2 = requests_line(&p);
+    const char *name;
+    WORD now[5] = {0};
+    int l, k0, k1, k2;
+    if (!requests_parse_num(limit, 2, &l) || l < 2 || l > 20 || !chat_room_cate(c0, 100, 4, &k0) ||
+        !chat_room_cate(c1, 200, 5, &k1) || !chat_room_cate(c2, 300, 4, &k2)) return "failed:bad request";
+    if (!chat_room_name_ok(b, requests_line(&p), w, sj)) return "failed:bad name";
+    if (chat_name_blocked(b, w)) return "failed:blocked name";
+    if (!chat_room_members(b)) { g_cr_reread = 1; return "failed:no topic"; }
+    if (!(name = chat_room_topic_now(b, now)) || !chat_list_zone_known(now[0])) return "failed:no topic";
+    if (lstrlenA(name) != lstrlenA(sj) || memcmp(name, sj, lstrlenA(sj)) || now[1] != k0 || now[2] != k1 || now[3] != k2) {
+        chat_room_topic_text(b, now[0], k0, k1, k2, sj);
+        g_cr_msteps[g_cr_mn++] = MS_TOPIC;
+    }
+    if ((DWORD)l != *(DWORD *)(g_cr_slot + 0x94)) {
+        wsprintfA(g_cr_new_limit, "%d", l);
+        g_cr_msteps[g_cr_mn++] = MS_LIMIT;
+    }
+    return g_cr_mn ? NULL : "done";
+}
+static void chat_room_master_request(BYTE *b)
+{
+    char buf[512], *p, *tok, *haskey, *op, *key, nk[sizeof g_cr_newkey];
     cr_person *me = NULL, *who = NULL;
     int k = -1, pw = 0;
     if (requests_take(REQ_CHATMASTER, buf, sizeof buf) < 0) return;
@@ -113,6 +144,10 @@ static void chat_room_master_request(void)
             g_cr_msteps[g_cr_mn++] = MS_OPFRAME;
             g_cr_mop = MO_MASTER;
         }
+    } else if (!lstrcmpA(op, "settings")) {
+        const char *no = chat_room_settings(b, p);
+        if (no) { chat_room_master_refused(no); return; }
+        g_cr_mop = MO_SETTINGS;
     } else {
         chat_room_master_refused("failed:bad request");
         return;

@@ -476,6 +476,8 @@ PC_SVC1(unsigned __int64, pc_chat_my_id, SV_CHAT_MY_ID, int, s)
 PC_SVC4(int, pc_chat_members, SV_CHAT_MEMBERS, int, s, const char *, room, BYTE *, slots, BYTE *, members)
 #define SV_CHAT_ZONE_TEXT          0x360   /* turns a zone and categories into 12 characters with no end */
 PC_SVC4_V(void, pc_chat_zone_text, SV_CHAT_ZONE_TEXT, const void *, v, char *, out, int, a, int, b_)
+#define SV_CHAT_ZONE_CODES         0x10dc
+PC_SVC3_V(void, pc_chat_zone_codes, SV_CHAT_ZONE_CODES, const char *, text, BYTE *, out, int, n)
 #define SV_CHAT_CHANGED            0x146c
 PC_SVC1(int, pc_chat_changed, SV_CHAT_CHANGED, int, s)
 

@@ -31,7 +31,7 @@ public sealed partial class ChatRoomsViewModel : ObservableObject, IDisposable
     private readonly System.Windows.Threading.DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private string? _zonesToken, _roomsToken, _joinToken;
     private string _roomIrc = "", _roomTitle = "";
-    private string? _leftToken;
+    private string? _leftToken, _renamedFrom;
     private long _seenSeq, _lastSeq, _joinSeq;
     private string? _lastNick;
     private bool _restoringZone, _quiet, _disposed, _joinLocked;
@@ -42,7 +42,8 @@ public sealed partial class ChatRoomsViewModel : ObservableObject, IDisposable
     private readonly HookJobWatch _master = new();
     private string? _masterName;
     private MasterJob _masterKind;
-    private enum MasterJob { Kick, Master, Password }
+    private enum MasterJob { Kick, Master, Password, Settings }
+    private ChatRoomSettings? _settingsNow;
 
     internal ChatRoomsViewModel(ISocialSession social, IDialogs dialogs, Func<string, string, bool> savePassword, Action dropPassword,
                               Func<int, ImageSource?>? emote = null, Func<bool>? timesWanted = null)
@@ -263,6 +264,14 @@ public sealed partial class ChatRoomsViewModel : ObservableObject, IDisposable
 
     public bool CanKick(ChatMemberItem? m) => m is { Me: false } && CanMaster;
 
+    public bool CanSettings => CanMaster && _settingsNow is { Name.Length: > 0, Occupancy: >= ChatRoomFiles.MinOccupancy };
+
+    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.PropertyName == nameof(CanMaster)) base.OnPropertyChanged(new PropertyChangedEventArgs(nameof(CanSettings)));
+    }
+
     public IReadOnlyList<MenuAction> MemberMenu(ChatMemberItem m) =>
         [new("Kick...", true, () => Kick(m)), new("Designate...", true, () => Designate(m))];
 
@@ -298,6 +307,23 @@ public sealed partial class ChatRoomsViewModel : ObservableObject, IDisposable
         SendMaster(ChatRoomFiles.MasterOp.Password, MasterJob.Password, 0, "", pw);
     }
 
+    public void ChangeSettings()
+    {
+        if (!CanMaster) { ShowError(_social.HandleSwitching ? SocialViewModel.SwitchingNote : HookFailures.ChatRooms.MasterOnly); return; }
+        if (!CanSettings || _settingsNow is not { } now) return;
+        var cats = _categories.Select(c => new ChatCategory(c.Key, "", c.Value)).ToList();
+        if (_dialogs.AskRoomSettings(now, cats, _social.Viewer.Text) is not { } asked) return;
+        if (!Confirm(_social.Viewer.Text(0x4f64, "Update chat room settings?")) || !CanMaster || Pid is not { } pid) return;
+        var token = HookFiles.NewToken();
+        if (!ChatRoomFiles.MasterSettings(pid, token, asked.Occupancy, asked.Members, asked.Purpose, asked.Language, asked.Name))
+        {
+            ShowError(HookFailures.ChatCommError);
+            return;
+        }
+        _renamedFrom = asked.Name == now.Name ? null : now.Name;
+        MasterSent(token, MasterJob.Settings, asked.Name == now.Name ? "" : asked.Name);
+    }
+
     private void SendMaster(ChatRoomFiles.MasterOp op, MasterJob kind, int key, string name, string? password)
     {
         if (Pid is not { } pid) return;
@@ -313,6 +339,11 @@ public sealed partial class ChatRoomsViewModel : ObservableObject, IDisposable
             ShowError(HookFailures.ChatCommError);
             return;
         }
+        MasterSent(token, kind, name);
+    }
+
+    private void MasterSent(string token, MasterJob kind, string name)
+    {
         _master.Begin(token, HookLimits.ChatMaster, _social.Now);
         _masterKind = kind;
         _masterName = name;
@@ -336,6 +367,9 @@ public sealed partial class ChatRoomsViewModel : ObservableObject, IDisposable
         _master.Forget();
         MasterBusy = false;
         var name = _masterName ?? "";
+        if (_masterKind == MasterJob.Settings && name.Length > 0 && chat.MasterJob.State is "done" or "failed:occupancy")
+            RoomName = _roomTitle = _social.Viewer.Filtered(name);
+        else _renamedFrom = null;
         if (chat.MasterJob.State == "done")
         {
             if (_masterKind == MasterJob.Kick) _dialogs.Info(DialogTitle, "Kicked.");
@@ -348,6 +382,9 @@ public sealed partial class ChatRoomsViewModel : ObservableObject, IDisposable
             "failed:left" => HookFailures.ChatRooms.AlreadyLeft(name),
             "failed:not master" => HookFailures.ChatRooms.MasterOnly,
             "failed:unlocked" => HookFailures.ChatRooms.Unlocked,
+            "failed:occupancy" => _social.Viewer.Text(0x4f67, HookFailures.ChatRooms.Occupancy),
+            "failed:blocked name" => _social.Viewer.Text(0x4fa9, HookFailures.ChatRooms.BadName),
+            "failed:bad name" => HookFailures.ChatRooms.BadName,
             "failed:handle changing" => HookFailures.ChatRooms.MasterHandleChanging,
             "failed:busy" => HookFailures.Busy,
             _ => HookFailures.ChatCommError,
@@ -423,6 +460,8 @@ public sealed partial class ChatRoomsViewModel : ObservableObject, IDisposable
         Members.Clear();
         Lines.Clear();
         _roomIrc = "";
+        _settingsNow = null;
+        _renamedFrom = null;
         SendCommand.NotifyCanExecuteChanged();
         ExitCommand.NotifyCanExecuteChanged();
         if (refresh && wasInRoom) RefreshRooms();
@@ -600,7 +639,12 @@ public sealed partial class ChatRoomsViewModel : ObservableObject, IDisposable
                     ExitCommand.NotifyCanExecuteChanged();
                     SendCommand.NotifyCanExecuteChanged();
                 }
-                RoomName = title;
+                if (chat.RoomName.Length > 0 && chat.RoomName != _renamedFrom)
+                {
+                    _renamedFrom = null;
+                    _roomTitle = _social.Viewer.Filtered(chat.RoomName);
+                }
+                RoomName = _roomTitle;
                 var now = chat.Members.Where(m => m.Me || m.Name.Length > 0)
                     .OrderByDescending(x => x.Master).ThenByDescending(x => x.Me)
                     .Select(m => new ChatMemberItem(m.Me ? m.Name : _social.Viewer.Filtered(m.Name), m.Me, m.Master, m.Away, m.Key)).ToList();
@@ -613,6 +657,9 @@ public sealed partial class ChatRoomsViewModel : ObservableObject, IDisposable
                 RoomCount = limit > 0 ? $"{Members.Count}/{limit}" : $"{Members.Count}";
                 IsMaster = Members.Any(m => m.Me && m.Master);
                 RoomLocked = chat.Locked;
+                _settingsNow = new ChatRoomSettings(chat.RoomName, chat.Limit, chat.RoomCategories.ElementAtOrDefault(0),
+                                                    chat.RoomCategories.ElementAtOrDefault(1), chat.RoomCategories.ElementAtOrDefault(2));
+                OnPropertyChanged(nameof(CanSettings));
                 return;
             case "kicked":
                 BackToLobby(refresh: true);

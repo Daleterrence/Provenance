@@ -27,6 +27,7 @@ public interface IDialogs
     string? AskOtp(string source, string item, string reuseKey, string squareEnixId, string account);
     bool AskAgreement(IReadOnlyDictionary<int, string>? strings);
     ChatRoomForm? AskRoom(IReadOnlyList<ChatZone> zones, int zone, IReadOnlyList<ChatCategory> categories, Func<string, bool> confirm);
+    ChatRoomSettings? AskRoomSettings(ChatRoomSettings now, IReadOnlyList<ChatCategory> categories, Func<int, string, string> text);
 }
 
 public static class DialogsExtensions
@@ -87,4 +88,7 @@ public sealed class WpfDialogs : IDialogs
     public ChatRoomForm? AskRoom(IReadOnlyList<ChatZone> zones, int zone, IReadOnlyList<ChatCategory> categories,
                                  Func<string, bool> confirm) =>
         CreateRoomDialog.Prompt(WindowOwner.Find(), zones, zone, categories, confirm);
+
+    public ChatRoomSettings? AskRoomSettings(ChatRoomSettings now, IReadOnlyList<ChatCategory> categories, Func<int, string, string> text) =>
+        RoomSettingsDialog.Prompt(WindowOwner.Find(), now, categories, text);
 }

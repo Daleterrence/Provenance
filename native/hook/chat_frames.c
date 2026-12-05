@@ -20,8 +20,10 @@ static const char *const g_cr_kind[] = { "say", "entered", "left", "away", "back
 enum { CR_OUT, CR_AWAY, CR_JOIN, CR_WHO, CR_TOPIC, CR_IN, CR_PART, CR_SETTOPIC, CR_MODE_N, CR_MODE_K, CR_MODE_L };
 enum { CRW_NONE, CRW_CMD, CRW_MSG };
 enum { CRM_SAY, CRM_HELLO = 2, CRM_REPLY = 3, CRM_KEY = 7, CRM_MASTER = 10, CRM_KICK = 11 };
-enum { MO_NONE, MO_KICK, MO_MASTER, MO_KEY };
-enum { MS_BAN, MS_KICKFRAME, MS_KICK, MS_OP, MS_OPFRAME, MS_UNKEY, MS_KEY, MS_KEYFRAME };
+enum { MO_NONE, MO_KICK, MO_MASTER, MO_KEY, MO_SETTINGS };
+enum { MS_BAN, MS_KICKFRAME, MS_KICK, MS_OP, MS_OPFRAME, MS_UNKEY, MS_KEY, MS_KEYFRAME, MS_TOPIC, MS_LIMIT };
+#define CR_SLOT_TOPIC 0x33
+#define CR_SLOT_TOPIC_MAX 72
 
 static int g_cr_used;
 static void *g_cr_room_notice;

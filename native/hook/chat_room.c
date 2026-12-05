@@ -18,6 +18,16 @@ static void chat_room_raw_pump(BYTE *b)
     }
 }
 
+static const char *chat_room_topic_now(BYTE *b, WORD now[5])
+{
+    static char topic[CR_SLOT_TOPIC_MAX + 1];
+    memcpy(topic, g_cr_slot + CR_SLOT_TOPIC, CR_SLOT_TOPIC_MAX);
+    topic[CR_SLOT_TOPIC_MAX] = 0;
+    if (lstrlenA(topic) < 12 || !pc_has(b, SV_CHAT_ZONE_CODES)) return NULL;
+    pc_chat_zone_codes(b, topic, (BYTE *)now, 12);
+    return topic + 12;
+}
+
 static int chat_room_members(BYTE *b)
 {
     int s = chat_frame_session(b), seen[CR_PEOPLE] = {0};
@@ -133,6 +143,7 @@ static void chat_room_master_end(const char *state)
     }
     lstrcpynA(g_cr_mstate, state, sizeof g_cr_mstate);
     base_log("chat rooms: master job %d %s\r\n", g_cr_mop, state);
+    if (g_cr_mop == MO_SETTINGS) g_cr_reread = 1;
     g_cr_mop = MO_NONE;
     g_cr_mn = g_cr_mi = 0;
     SecureZeroMemory(g_cr_newkey, sizeof g_cr_newkey);
@@ -218,7 +229,7 @@ static void chat_room_master_next(void);
 static void chat_room_master_step(BYTE *b);
 static void chat_room_master_done(int r);
 static void chat_room_master_refused(const char *state);
-static void chat_room_master_request(void);
+static void chat_room_master_request(BYTE *b);
 static int chat_room_privmsg(BYTE *b, const char *frame)
 {
     int s = chat_frame_session(b);
@@ -435,12 +446,28 @@ static int chat_room_cate(const char *x, int base, int count, int *out)
     if (!requests_parse_num(x, 3, out)) return 0;
     return *out == 0 || (*out >= base && *out < base + count);
 }
+static int chat_room_name_ok(BYTE *b, const char *u8, WCHAR w[0x40], char sj[0x80])
+{
+    int n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, u8, -1, w, 0x40), any = 0;
+    for (int i = 0; n > 0 && w[i]; i++) {
+        if (w[i] < 0x20 || w[i] == 0x7f) n = 0;
+        else if (w[i] != L' ' && w[i] != 0x3000) any = 1;
+    }
+    return n >= 2 && n <= 31 && any && chat_frame_sjis_exact(b, w, sj, 61) >= 1;
+}
+/* svc 0x360 turns the zone and categories into 12 characters with no end, and reads a byte past them */
+static void chat_room_topic_text(BYTE *b, int zone, int k0, int k1, int k2, const char *sj)
+{
+    WORD v[6] = { (WORD)zone, (WORD)k0, (WORD)k1, (WORD)k2 };
+    memset(g_cr_new_topic, 0, sizeof g_cr_new_topic);
+    pc_chat_zone_text(b, v, g_cr_new_topic, 8, 0);
+    lstrcpynA(g_cr_new_topic + 12, sj, sizeof g_cr_new_topic - 12);
+}
 static void chat_room_create_request(BYTE *b)
 {
     char buf[512], *p, *tok, *haskey, *zone, *limit, *c0, *c1, *c2, *nick, *name, sj[0x80], id[0x40];
     static WCHAR w[0x40];
-    WORD v[6];
-    int pw = 0, z, l, k0, k1, k2, n, any = 0, s, lang;
+    int pw = 0, z, l, k0, k1, k2, s, lang;
     if (requests_take(REQ_CHATCREATE, buf, sizeof buf) < 0) return;
     g_cr_used = 1;
     p = buf;
@@ -462,12 +489,7 @@ static void chat_room_create_request(BYTE *b)
         return;
     }
     if (chat_name_blocked(b, g_cr_nick)) { chat_room_join_refused("failed:blocked chat name"); return; }
-    n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, name, -1, w, 0x40);
-    for (int i = 0; n > 0 && w[i]; i++) {
-        if (w[i] < 0x20 || w[i] == 0x7f) n = 0;
-        else if (w[i] != L' ' && w[i] != 0x3000) any = 1;
-    }
-    if (n < 2 || n > 31 || !any || (n = chat_frame_sjis_exact(b, w, sj, 61)) < 1) { chat_room_join_refused("failed:bad name"); return; }
+    if (!chat_room_name_ok(b, name, w, sj)) { chat_room_join_refused("failed:bad name"); return; }
     if (chat_name_blocked(b, w)) { chat_room_join_refused("failed:blocked name"); return; }
     if ((s = chat_frame_session(b)) < 0) { chat_room_join_refused("failed:no chat"); return; }
     if (haskey[0] && (!pw || !chat_room_new_key_ok(g_cr_key))) { chat_room_join_refused("failed:no password"); return; }
@@ -478,12 +500,7 @@ static void chat_room_create_request(BYTE *b)
     lang = pc_viewer_language_or(b, 0);
     wsprintfA(g_cr_room, "#%02xCU%s", lang & 0xff, id);
     if (!chat_list_irc_ok(g_cr_room)) { chat_room_join_refused("failed:bad request"); return; }
-    /* svc 0x360 turns the zone and categories into 12 characters with no end, and reads a byte past them */
-    memset(v, 0, sizeof v);
-    v[0] = (WORD)z; v[1] = (WORD)k0; v[2] = (WORD)k1; v[3] = (WORD)k2;
-    memset(g_cr_new_topic, 0, sizeof g_cr_new_topic);
-    pc_chat_zone_text(b, v, g_cr_new_topic, 8, 0);
-    lstrcpynA(g_cr_new_topic + 12, sj, sizeof g_cr_new_topic - 12);
+    chat_room_topic_text(b, z, k0, k1, k2, sj);
     wsprintfA(g_cr_new_limit, "%d", l);
     g_cr_making = 1;
     chat_room_enter(b);
@@ -566,7 +583,7 @@ static void chat_room_in_room_pump(BYTE *b, int ctl)
         if (!chat_room_msg_ready()) return;
         if (g_s.cr_hello) { g_s.cr_hello = 0; chat_room_frame_out(b, CRM_HELLO); return; }
         if (g_cr_mop) { chat_room_master_step(b); return; }
-        if (ctl && requests_new(REQ_CHATMASTER)) { chat_room_master_request(); return; }
+        if (ctl && requests_new(REQ_CHATMASTER)) { chat_room_master_request(b); return; }
         if (ctl && requests_new(REQ_CHATSEND)) { chat_room_send_request(b); return; }
         if (g_s.cr_replies > 0) { g_s.cr_replies--; chat_room_frame_out(b, CRM_REPLY); }
         return;
@@ -605,7 +622,7 @@ static void chat_room_pump(BYTE *b, int ctl)
     if (g_s.draining) return;
     chat_room_in_room_pump(b, ctl);
     if (ctl && (g_s.cr_st != CR_IN || g_s.cr_leave) && requests_waiting(REQ_CHATSEND)) chat_room_send_request(b);
-    if (ctl && (g_s.cr_st != CR_IN || g_s.cr_leave) && requests_waiting(REQ_CHATMASTER)) chat_room_master_request();
+    if (ctl && (g_s.cr_st != CR_IN || g_s.cr_leave) && requests_waiting(REQ_CHATMASTER)) chat_room_master_request(b);
     if (g_cr.step) chat_list_db_pump(b);
     if (!ctl) return;
     if (requests_waiting(REQ_CHATLEAVE)) { chat_room_leave_request(); return; }
@@ -776,6 +793,14 @@ static void chat_room_snapshot(BYTE *b, jw *w)
     jw_str(w, "irc", g_s.cr_st == CR_OUT ? "" : g_cr_room, 0x300);
     jw_uint(w, "limit", g_s.cr_st == CR_IN ? *(DWORD *)(g_cr_slot + 0x94) : 0);
     jw_bool(w, "locked", g_s.cr_st == CR_IN && (*(DWORD *)(g_cr_slot + 0x8c) & (1u << 8)));
+    {
+        WORD now[5] = {0};
+        const char *name = chat_room_topic_now(b, now);
+        jw_pol(w, "name", b, g_s.cr_st == CR_IN && name ? name : "", 0x100, 0x300);
+        jw_arr(w, "categories");
+        for (i = 1; i < 4; i++) jw_uint(w, NULL, g_s.cr_st == CR_IN && name ? now[i] : 0);
+        jw_end(w);
+    }
     jw_arr(w, "members");
     for (i = 0; g_s.cr_st == CR_IN && i < g_cr_people_n; i++) {
         const cr_person *p = &g_cr_people[i];

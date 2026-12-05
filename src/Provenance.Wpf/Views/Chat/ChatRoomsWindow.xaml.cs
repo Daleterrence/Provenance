@@ -98,6 +98,8 @@ public partial class ChatRoomsWindow : AppWindow
 
     internal void FillMemberMenu(ContextMenu menu, ChatMemberItem m) => Menus.Fill(menu, _vm.MemberMenu(m));
 
+    private void OnRoomSettings(object sender, RoutedEventArgs e) => _vm.ChangeSettings();
+
     private void OnPasswordMenu(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement button) return;

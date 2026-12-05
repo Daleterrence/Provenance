@@ -198,6 +198,9 @@
                         <Run Text="{Binding RoomName, Mode=OneWay}" FontWeight="SemiBold" /><Run Text="   " /><Run Text="{Binding RoomCount, Mode=OneWay}" FontSize="13" Foreground="{DynamicResource Text.3}" />
                     </TextBlock>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Style="{StaticResource PolButton}" FontSize="12" Content="ROOM SETTINGS" Click="OnRoomSettings"
+                                IsEnabled="{Binding CanSettings}"
+                                Visibility="{Binding IsMaster, Converter={StaticResource BoolToVis}}" />
                         <Button Style="{StaticResource PolButton}" FontSize="12" Content="ROOM PASSWORD" Click="OnPasswordMenu"
                                 IsEnabled="{Binding CanMaster}"
                                 Visibility="{Binding IsMaster, Converter={StaticResource BoolToVis}}" />

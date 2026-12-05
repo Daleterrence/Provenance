@@ -84,6 +84,8 @@ public static class HookFailures
         public const string BadName = "The entered room name cannot be used. Please enter a different name.";
         public static string AlreadyLeft(string name) => $"{name} has already left.";
         public const string BadChatName = "The entered name cannot be used. Please enter a different name.";
+        public const string Occupancy =
+            "Maximum number of members must be equal to or greater than the number of members currently in the room.";
         public static string RoomListFailed(string reason) => $"The room list didn't load ({reason}).";
     }
 
