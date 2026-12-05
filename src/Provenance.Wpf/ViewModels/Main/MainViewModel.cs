@@ -149,6 +149,7 @@ public partial class MainViewModel : ObservableObject
             Alert(NoticeKind.GroupInvite, who, $"{who} invited you to a friend group. Open {FriendsWindowTitle} to answer it.", "BellOutline",
                   request: mid);
         Social.NoticeReceived += (who, text) => Alert(NoticeKind.Answer, who, text, "BellOutline");
+        Social.MessagesFailed += text => Notice.Show(text, "AlertCircleOutline", kept: true);
         Social.GroupChatRequested += OpenGroupChat;
         Social.GroupChat.LineArrived += OnGroupChatLine;
         Social.FriendCameOnline += who =>

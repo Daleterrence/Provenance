@@ -33,7 +33,7 @@ static mailrec g_mail[MAIL_MAX];
 static BYTE g_mail_seen[MAIL_SEEN][0x1a];
 static __declspec(align(8)) BYTE g_inbox[sizeof(pol_mail) * MAIL_MAX];
 static int g_mail_fresh;
-static char g_mail_state[16] = "pending";
+static char g_mail_state[24] = "pending";
 static volatile int g_mail_raw_new;
 static int g_mail_fails;
 static BYTE g_push_q[8][MAIL_KEY_SIZE];
@@ -325,7 +325,7 @@ static void mail_inbox_list_done(int r)
         } else {
             base_log("messages: list failed %d again - waiting for new mail\r\n", r);
             g_mail_listed = 1;
-            if (lstrcmpA(g_mail_state, "ok") != 0) lstrcpyA(g_mail_state, "failed");
+            if (lstrcmpA(g_mail_state, "ok") != 0) lstrcpyA(g_mail_state, requests_failed(r));
             g_snap_dirty = 1;
         }
         return;

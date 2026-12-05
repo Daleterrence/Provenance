@@ -128,6 +128,12 @@ public static class SocialRequests
         && int.TryParse(state[8..], NumberStyles.None, CultureInfo.InvariantCulture, out var code)
         && PolErrors.Text(code) is { } text ? $"{text} (POL-{code:0000})" : null;
 
+    public static string? PolError(string state) =>
+        state.StartsWith("failed:-", StringComparison.Ordinal)
+        && int.TryParse(state[8..], NumberStyles.None, CultureInfo.InvariantCulture, out var code)
+            ? PolErrors.Text(code) is { } text ? $"{text} (POL-{code:0000})" : $"(POL-{code:0000})"
+            : null;
+
     public static bool LinkAll(int pid, string token, PolHandle active, IReadOnlyList<PolContentId> contents)
     {
         if (contents.Count is 0 or > HandleList.MaxContentIds) return false;
