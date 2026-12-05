@@ -171,6 +171,21 @@ static void mail_inbox_file(BYTE *b, mailrec *m, const char *body, int listed)
     }
     message_store_trim(b, 1);
 }
+static int mail_inbox_shown_kind(unsigned kd)
+{
+    return kd == 0 || kd == 1 || kd == 9 || kd == 10 || kd == 0xe || kd == 0xf || kd == 0x10 || kd == 0x12 || kd == 0x13;
+}
+/* the viewer never writes kinds 5 and 0x1f, or a body with no 0x07 */
+static void mail_inbox_unshown(BYTE *b, mailrec *m, const char *body, int len, int listed)
+{
+    unsigned kd = pc_mail_kind(m->hdr);
+    int keep = 0, i;
+    for (i = 0; i < len && kd != 5 && kd != 0x1f; i++) if (body[i] == 0x07) { keep = 1; break; }
+    if (keep) mail_inbox_file(b, m, body, 0);
+    m->state = !listed ? 5 : keep && !m->filed ? 6 : 4;
+    base_log("messages: kind %u isn't shown by Provenance - %s\r\n", kd,
+             m->filed ? "filed" : keep ? "not filed, so it stays on the server" : "not filed");
+}
 static void mail_inbox_log_hdr(const char *what, const BYTE *h)
 {
     base_log("messages: %s slot=%u kind=%u len=%u seq=%u time=%u 3e=%04x 42=%04x\r\n", what,
@@ -203,6 +218,10 @@ static void __cdecl mail_inbox_raw(void *arg)
             m->raw_pending = 1;
         }
         m->state = 3;
+        if (!mail_inbox_shown_kind(pc_mail_kind(h))) {
+            if (!m->raw_pending) m->state = 6;
+            return;
+        }
         g_snap_dirty = g_mail_fresh = g_mail_raw_new = 1;
     }
 }
@@ -309,7 +328,9 @@ static void mail_inbox_list_done(int r)
 static void mail_inbox_read_done(BYTE *b, int lane, int r)
 {
     mailrec *m = &g_mail[g_s.mail_lanes[lane].idx];
-    if (r == 1) {
+    if (r == 1 && !mail_inbox_shown_kind(pc_mail_kind(m->hdr))) {
+        mail_inbox_unshown(b, m, g_s.mail_lanes[lane].body, (int)MAIL(m->hdr)->len, 1);
+    } else if (r == 1) {
         mail_inbox_parse(b, m, g_s.mail_lanes[lane].body, (int)MAIL(m->hdr)->len);
         m->state = 1;
         mail_inbox_file(b, m, g_s.mail_lanes[lane].body, 1);
@@ -367,12 +388,6 @@ static void mail_inbox_fetch_start(BYTE *b, int lane)
             continue;
         }
         if (mail_inbox_undecided(b, m)) continue;
-        if (!(kd == 0 || kd == 1 || kd == 9 || kd == 10 || kd == 0xe || kd == 0xf || kd == 0x10 ||
-              kd == 0x12 || kd == 0x13)) {
-            base_log("messages: kind %u is not shown by Provenance - not fetched\r\n", kd);
-            m->state = 6;
-            continue;
-        }
         body = (char *)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, len + 1);
         if (!body) return;
         MAIL(m->hdr)->body = body;
@@ -439,8 +454,13 @@ static void mail_inbox_pump(BYTE *b)
     g_s.push_n = 0;
     for (i = 0; i < g_s.mail_n; i++)
         if (g_mail[i].raw_pending) {
-            mail_inbox_parse(b, &g_mail[i], (const char *)g_mail[i].raw, g_mail[i].raw_len);
-            if (g_mail[i].raw_len == (int)MAIL(g_mail[i].hdr)->len) mail_inbox_file(b, &g_mail[i], (const char *)g_mail[i].raw, 0);
+            if (!mail_inbox_shown_kind(pc_mail_kind(g_mail[i].hdr))) {
+                mail_inbox_unshown(b, &g_mail[i], (const char *)g_mail[i].raw,
+                                   g_mail[i].raw_len == (int)MAIL(g_mail[i].hdr)->len ? g_mail[i].raw_len : 0, 0);
+            } else {
+                mail_inbox_parse(b, &g_mail[i], (const char *)g_mail[i].raw, g_mail[i].raw_len);
+                if (g_mail[i].raw_len == (int)MAIL(g_mail[i].hdr)->len) mail_inbox_file(b, &g_mail[i], (const char *)g_mail[i].raw, 0);
+            }
             g_mail[i].raw_pending = 0;
             g_mail[i].raw_len = 0;
             SecureZeroMemory(g_mail[i].raw, sizeof g_mail[i].raw);

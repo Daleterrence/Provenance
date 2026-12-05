@@ -270,6 +270,7 @@ static void snapshot_social(BYTE *b)
     for (i = mail_inbox_next(0, 0xf | 1 << 7); i >= 0; i = mail_inbox_next(g_mail[i].mid, 0xf | 1 << 7)) {
         const mailrec *ml = &g_mail[i];
         int hold = mail_inbox_held(ml) || mail_inbox_undecided(b, ml) || ml->raw_pending;
+        if (!mail_inbox_shown_kind(pc_mail_kind(ml->hdr))) continue;
         held += hold;
         message_store_msg_json(b, &w, ml->hdr, ml->mid,
                       hold ? "pending" : ml->state == 7 ? "stored" : ml->state == 3 ? "realtime" : ml->state == 2 ? "failed"
