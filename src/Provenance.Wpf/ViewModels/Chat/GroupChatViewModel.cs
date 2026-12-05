@@ -148,7 +148,7 @@ public sealed partial class GroupChatViewModel : ObservableObject
     }
 
     private GroupChatLineItem Item(GroupChatEntry e) =>
-        new(e.Id, e.Name, e.Me ? e.Text : _social.Viewer.Filtered(e.Text), e.Me, e.When);
+        new(e.Id, e.Name, _social.Viewer.Filtered(e.Text), e.Me, e.When);
 
     private void LoadHistory()
     {

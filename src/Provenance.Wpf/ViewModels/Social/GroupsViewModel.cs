@@ -20,6 +20,7 @@ public sealed partial class GroupsViewModel : ObservableObject
                                          string RoleText, string StatusLabel, bool Online, bool Me, string Comment)
     {
         public PolStatus Status { get; init; }
+        public string Written { get; init; } = "";
         public bool ShowsStatus => Online && !Me && Role != GroupRole.Invited;
     }
 
@@ -117,8 +118,8 @@ public sealed partial class GroupsViewModel : ObservableObject
                 .ThenBy(m => m.Name, StringComparer.CurrentCultureIgnoreCase)
                 .Select(m => new GroupMemberItem(m.Index, m.Name, m.Key, _social.Avatars.ProfilePicture(m.ProfilePictureId),
                                                  m.Role, RoleText(m.Role), StatusText(m), m.Online, m.Me,
-                                                 m.Me ? m.Comment : _social.Viewer.Filtered(m.Comment))
-                    { Status = m.Status.ToPolStatus() })
+                                                 _social.Viewer.Filtered(m.Comment))
+                    { Status = m.Status.ToPolStatus(), Written = m.Me ? m.Comment : "" })
                 .ToList();
             int online = g.Members.Count(m => m.Online && !m.Me);
             return new GroupItem(g.Id, g.Name, g.MyRole, RoleText(g.MyRole), online, members) { Unread = _social.GroupChat.UnreadFor(g.Id), Expanded = _login.Expanded.Contains(g.Id) };
@@ -321,7 +322,7 @@ public sealed partial class GroupsViewModel : ObservableObject
         }
         menu.Add(new("Edit my group comment...", can, () =>
         {
-            var mine = g.Members.FirstOrDefault(m => m.Me)?.Comment ?? "";
+            var mine = g.Members.FirstOrDefault(m => m.Me)?.Written ?? "";
             var text = _social.Dialogs.Ask("Group comment", $"Your comment in \"{g.Name}\" (up to 49 characters).", mine,
                                     maxLength: PolLimits.Comment, allowEmpty: true, validate: t => PolCharacters.All(t) ? null : PolCharacters.CantSend);
             if (text != null && text != mine) SetComment(g, text);

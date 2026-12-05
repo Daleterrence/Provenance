@@ -583,7 +583,7 @@ public sealed partial class ChatRoomsViewModel : ObservableObject, IDisposable
         try
         {
             Zones.Clear();
-            foreach (var z in chat.Zones) Zones.Add(new ChatZoneItem(z with { Name = _social.Viewer.Filtered(z.Name) }));
+            foreach (var z in chat.Zones) Zones.Add(new ChatZoneItem(z));
             if (Zones.Count == 0) { Unavailable = HookFailures.ChatRooms.NotNow; return; }
             ZonesNote = "Select zone.";
             CreateRoomCommand.NotifyCanExecuteChanged();
@@ -650,7 +650,7 @@ public sealed partial class ChatRoomsViewModel : ObservableObject, IDisposable
                 RoomName = _roomTitle;
                 var now = chat.Members.Where(m => m.Me || m.Name.Length > 0)
                     .OrderByDescending(x => x.Master).ThenByDescending(x => x.Me)
-                    .Select(m => new ChatMemberItem(m.Me ? m.Name : _social.Viewer.Filtered(m.Name), m.Me, m.Master, m.Away, m.Key)).ToList();
+                    .Select(m => new ChatMemberItem(_social.Viewer.Filtered(m.Name), m.Me, m.Master, m.Away, m.Key)).ToList();
                 if (!Members.SequenceEqual(now))
                 {
                     Members.Clear();
@@ -725,7 +725,7 @@ public sealed partial class ChatRoomsViewModel : ObservableObject, IDisposable
         if (l.Kind == "split")
             return (ViewerText(0x4f3e, "This chat room may have been split for an unexpected reason. " +
                                        "This room may return to its previous state in few minutes. Please wait.\r\n"), "notice");
-        string name = l.Me ? l.Name : _social.Viewer.Filtered(l.Name), text = l.Me ? l.Text : _social.Viewer.Filtered(l.Text);
+        string name = _social.Viewer.Filtered(l.Name), text = _social.Viewer.Filtered(l.Text);
         if (name.Length == 0) return (CouldNotGetName, l.Kind == "say" ? "say" : "notice");
         return l.Kind switch
         {
