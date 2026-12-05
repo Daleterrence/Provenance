@@ -30,6 +30,25 @@ static int groups_get_member(BYTE *b, DWORD lo, DWORD hi, int i, grp_mem *m)
     memset(m, 0, sizeof *m);
     return pc_group_member(b, lo, hi, (unsigned)i, m) == 1 && (m->flags & 1);
 }
+static int groups_has_member(BYTE *b, DWORD lo, DWORD hi, int slot)
+{
+    DWORD ids[64];
+    grp_hdr gh;
+    grp_mem m;
+    int ng, g, i, cls;
+    if (!pc_has(b, SV_GROUP_IDS) || !pc_has(b, SV_GROUP_HEADER) || !pc_has(b, SV_GROUP_MEMBER)) return 0;
+    ng = pc_group_ids(b, ids);
+    for (g = 0; g < ng && g < 4; g++) {
+        if (!groups_get_group(b, ids[2 * g], ids[2 * g + 1], &gh)) continue;
+        cls = (gh.flags >> 1) & 7;
+        if (cls == 1 || cls == 2) continue;
+        for (i = 0; i < 64; i++)
+            if (groups_get_member(b, ids[2 * g], ids[2 * g + 1], i, &m) && m.idLo == lo && m.idHi == hi &&
+                (int)((m.hHi >> 13) & 0x3f) == slot)
+                return 1;
+    }
+    return 0;
+}
 
 enum { GRP_CREATE, GRP_DISBAND, GRP_CLASS, GRP_COMMENT };
 static DWORD g_grp_new[2];

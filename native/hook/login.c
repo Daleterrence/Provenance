@@ -1,5 +1,5 @@
 static int g_ffxi_service;
-static int g_friends_loaded;
+static int g_friends_loaded, g_groups_loaded;
 static int g_lean;
 static unsigned g_notice, g_notice_days;
 static int g_bad_password;
@@ -547,6 +547,7 @@ static void login_session(BYTE *b, char *id, char *pw)
         pc_message_notices(b, 1);
     login_loads(b, all, 5);
     g_friends_loaded = all[1].res == 1;
+    g_groups_loaded = all[4].res == 1;
     login_loads_check(b, all, 5);
     login_notice_read(b);
     if (login_notice_blocks(g_notice)) {

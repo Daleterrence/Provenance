@@ -270,6 +270,24 @@ static void mail_inbox_returned(const BYTE *h)
     g_snap_dirty = 1;
 }
 static int mail_send_going(void);
+static int g_friends_loaded, g_groups_loaded;
+static int groups_has_member(BYTE *b, DWORD lo, DWORD hi, int slot);
+static int mail_inbox_polid_formed(BYTE *b, DWORD lo, DWORD hi)
+{
+    char id[64];
+    int sum = 0, i;
+    peers_fmt_polid(b, lo, hi, id);
+    for (i = 0; i < 4; i++)
+        if (id[i] < 'A' || id[i] > 'Z' || id[i + 4] < '0' || id[i + 4] > '9') return 0;
+    for (i = 1; i < 8; i++) sum += (BYTE)id[i];
+    return sum % 26 + 'A' == id[0];
+}
+static int mail_inbox_stranger(BYTE *b, const BYTE *h)
+{
+    DWORD lo = MAIL(h)->from_lo, hi = MAIL(h)->from_hi;
+    if (pc_mail_kind(h) != 0 || !g_friends_loaded || !g_groups_loaded || !mail_inbox_polid_formed(b, lo, hi)) return 0;
+    return peers_find_friend_row(b, lo, hi, MAIL(h)->from_slot) < 0 && !groups_has_member(b, lo, hi, MAIL(h)->from_slot);
+}
 static int mail_inbox_undecided(BYTE *b, const mailrec *m)
 {
     return mail_send_going() && (m->state == 0 || m->state == 3) && mail_inbox_mine(b, m->hdr);
@@ -388,6 +406,12 @@ static void mail_inbox_fetch_start(BYTE *b, int lane)
             continue;
         }
         if (mail_inbox_undecided(b, m)) continue;
+        if (mail_inbox_stranger(b, m->hdr)) {
+            if (g_s.edit_job >= 0 || g_s.edit_upload_want || g_s.grp_job >= 0) continue;
+            base_log("messages: chat message from someone who's not a friend or in my groups - deleted unread\r\n");
+            m->state = 4;
+            continue;
+        }
         body = (char *)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, len + 1);
         if (!body) return;
         MAIL(m->hdr)->body = body;
