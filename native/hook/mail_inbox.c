@@ -724,6 +724,7 @@ static void mail_inbox_ack_one(BYTE *b, int v)
         mail_inbox_stored_done(b, m);
     } else if (m && (m->state == 1 || m->state == 3)) {
         if (m->filed) message_store_secure_add(m->sname);
+        if (m->state == 3) m->srv_gone = 1;
         m->state = m->state == 3 || (m->filed && (m->srv_gone || m->del_failed)) ? 5 : 4;
         m->text[0] = 0; m->subj[0] = 0;
         m->raw_pending = 0; m->raw_len = 0;

@@ -19,6 +19,7 @@ public sealed class ChatSync(MailSendQueue sends)
     private int? _pid;
     private readonly Dictionary<string, int> _mids = new(StringComparer.Ordinal);
     private readonly HashSet<int> _toRead = new();
+    private readonly HashSet<int> _noticesRead = new();
 
     public void NoteRead(IEnumerable<string> keys)
     {
@@ -58,6 +59,7 @@ public sealed class ChatSync(MailSendQueue sends)
             _acked.Clear();
             _mids.Clear();
             _toRead.Clear();
+            _noticesRead.Clear();
             _seenRequests.Clear();
         }
         if (chat.HasKeyless)
@@ -81,6 +83,8 @@ public sealed class ChatSync(MailSendQueue sends)
                         SaysWho(m.Kind) ? $"{who} {char.ToLowerInvariant(line[0])}{line[1..]}" : line, InGame: m.ShownInGame));
                 }
                 if (m.Mid > 0 && _acked.Add(m.Mid)) saved.Add(m.Mid);
+                // one FFXI filed while it runs is the game's file till the next login's import
+                if (m.Mid > 0 && !m.IsStored && !Mine(snap, m) && _noticesRead.Add(m.Mid)) _toRead.Add(m.Mid);
                 continue;
             }
             if (m.HasBody && m.Kind == PolMessage.KindGroupInvite && m.Mid > 0 && _seenRequests.Add(m.Mid))
@@ -213,7 +217,9 @@ public sealed class ChatSync(MailSendQueue sends)
             }
             if (noticeText(m) is { } line)
             {
-                if (!Mine(snap, m)) changed |= chat.MergeNotice(m, line);
+                if (Mine(snap, m)) continue;
+                changed |= chat.MergeNotice(m, line);
+                if (m.Mid > 0 && !m.Read) toRead.Add(m.Mid);
                 continue;
             }
             changed |= chat.MergeIncoming(m);
