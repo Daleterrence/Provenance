@@ -810,7 +810,8 @@ static BYTE *fx_build(BYTE *b, const fx_send *s)
         return NULL;
     }
     n = pc_mail_body(b, s->subj, s->text, 0, NULL, (char *)msg + MAIL_BUILT_SIZE);
-    pc_mail_header(b, msg, s->kind, (unsigned)me, (unsigned)(me >> 32), s->lo, s->hi, me_name, s->subj, my_slot, s->slot, 1000, 0, n);
+    pc_mail_header(b, msg, s->kind, (unsigned)me, (unsigned)(me >> 32), s->lo, s->hi, me_name, s->subj, my_slot, s->slot,
+                   pc_has(b, SV_CURRENT_TITLE) ? pc_current_title(b) : 1000, 0, n);
     mail_send_keep_plain(msg);
     return msg;
 }

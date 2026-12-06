@@ -500,6 +500,8 @@ PC_SVC1_V(void, pc_set_area, SV_SET_AREA, const char *, digits)
 PC_SVC1(int, pc_set_language, SV_SET_LANGUAGE, int, lang)
 #define SV_SET_JP_LANGUAGE         0x17e0
 PC_SVC1(int, pc_set_jp_language, SV_SET_JP_LANGUAGE, int, lang)
+#define SV_CURRENT_TITLE     0x33c
+PC_SVC0(unsigned short, pc_current_title, SV_CURRENT_TITLE)
 #define SV_GET_MESSAGE_TITLE 0x10bc
 PC_SVC3_V(void, pc_get_message_title, SV_GET_MESSAGE_TITLE, int, kind, char *, out, int, cap)
 #define SV_SET_MESSAGE_TITLE 0x10c0

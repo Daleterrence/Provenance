@@ -191,9 +191,9 @@ static void mail_inbox_unshown(BYTE *b, mailrec *m, const char *body, int len, i
 }
 static void mail_inbox_log_hdr(const char *what, const BYTE *h)
 {
-    base_log("messages: %s slot=%u kind=%u len=%u seq=%u time=%u 3e=%04x 42=%04x\r\n", what,
+    base_log("messages: %s slot=%u kind=%u len=%u seq=%u time=%u 3e=%04x 40=%u 42=%04x\r\n", what,
        MAIL(h)->from_slot, (unsigned)pc_mail_kind(h), MAIL(h)->len,
-       MAIL(h)->seq, MAIL(h)->time, MAIL(h)->flags, MAIL(h)->seen);
+       MAIL(h)->seq, MAIL(h)->time, MAIL(h)->flags, MAIL(h)->r40, MAIL(h)->seen);
 }
 static void __cdecl mail_inbox_evt(int code, void *arg)
 {
