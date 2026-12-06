@@ -903,11 +903,12 @@ public partial class SocialViewModel : ObservableObject, ISocialSession
             if (m.Kind == PolMessage.KindGroupInvite)
                 items.Add(new FriendItem(m.From, "", m.Text.Length > 0 ? _viewer.Filtered(m.Text) : "Group invitation", "", false, -1,
                                          _avatars.NoProfilePicture, 0, FriendSection.GroupInvitations)
-                          { Key = m.FromKey, RequestMid = m.Mid, ToSlot = m.ToSlot, IsGroupInvite = true });
+                          { Key = m.FromKey, RequestMid = m.Mid, ToSlot = m.ToSlot, IsGroupInvite = true, ShownAs = ShownName(m.From) });
             else if (m.Kind == PolMessage.KindFriendRequest)
                 items.Add(new FriendItem(m.From, "", "Wants to be your friend", "", false, -1,
                                          _avatars.NoProfilePicture, 0, FriendSection.FriendRequests)
-                          { Key = m.FromKey, RequestMid = m.Mid, ToSlot = m.ToSlot, IsMe = m.IsMe, SenderIgnored = m.Ignored });
+                          { Key = m.FromKey, RequestMid = m.Mid, ToSlot = m.ToSlot, IsMe = m.IsMe, SenderIgnored = m.Ignored,
+                            ShownAs = ShownName(m.From) });
         if (_login.Chat != null)
         {
             var keys = items.Where(i => i.Key.Length > 0).Select(i => i.Key).ToHashSet(StringComparer.Ordinal);
@@ -921,7 +922,8 @@ public partial class SocialViewModel : ObservableObject, ISocialSession
                 int unread = _login.Chat.UnreadFrom(last.Peer, last.PeerKey);
                 var (section, newest) = Place(FriendSection.Others, last.PeerKey, last.Peer, unread);
                 items.Add(new FriendItem(last.Peer, "", "Not on your friend list", "", false, -1,
-                                         _avatars.NoProfilePicture, unread, section) { Key = last.PeerKey, NewestUnread = newest });
+                                         _avatars.NoProfilePicture, unread, section)
+                          { Key = last.PeerKey, NewestUnread = newest, ShownAs = _viewer.Filtered(last.Peer) });
             }
         }
         items = items.OrderBy(i => i.Section)
@@ -1331,6 +1333,9 @@ public partial class SocialViewModel : ObservableObject, ISocialSession
     public const string DeclineInviteText = "Decline group invitation";
     public const string DeleteRequestText = "Delete friend request...";
 
+    public string ShownName(string name) =>
+        _login.Last.Friends.Any(f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase)) ? name : _viewer.Filtered(name);
+
     private string? OtherHandle(FriendItem f) =>
         _login.Last.Handles.FirstOrDefault(h => h.Slot == f.ToSlot) is { Active: false } to ? to.Name : null;
 
@@ -1344,14 +1349,14 @@ public partial class SocialViewModel : ObservableObject, ISocialSession
     private void DeclineRequest(FriendItem f)
     {
         var other = OtherHandle(f) is { } handle ? $" It was {OtherHandleNote(handle)}" : "";
-        if (ConfirmDestructive("Decline friend request", $"Decline the friend request from {f.Name}?{other}", "DECLINE"))
+        if (ConfirmDestructive("Decline friend request", $"Decline the friend request from {f.Shown}?{other}", "DECLINE"))
             Search.AnswerRequest(f, RequestAnswer.Decline);
     }
 
     private void IgnoreRequest(FriendItem f)
     {
-        if (ConfirmDestructive("Ignore " + f.Name,
-                IgnoreRequestQuestion(f.Name, f.Key.Length > 0 && Friends.Any(x => x.IsFriend && !x.Pending && x.Key == f.Key)),
+        if (ConfirmDestructive("Ignore " + f.Shown,
+                IgnoreRequestQuestion(f.Shown, f.Key.Length > 0 && Friends.Any(x => x.IsFriend && !x.Pending && x.Key == f.Key)),
                 "IGNORE"))
             Search.AnswerRequest(f, RequestAnswer.Ignore);
     }
@@ -1393,7 +1398,7 @@ public partial class SocialViewModel : ObservableObject, ISocialSession
                     MenuAction.Separator,
                     new(IgnoreRequestText, CanEdit && !f.IsMe, () => IgnoreRequest(f)) { Tip = tip }];
         if (!f.IsFriend && !f.Pending)
-            return [new($"Add {f.Name} as a friend...", CanEdit, () => _windows.AddFriend(this, f.Name, f.Key)) { Tip = tip }];
+            return [new($"Add {f.Shown} as a friend...", CanEdit, () => _windows.AddFriend(this, f.Name, f.Key)) { Tip = tip }];
         var menu = new List<MenuAction>
         {
             new("Send message", f.CanMessage, () =>

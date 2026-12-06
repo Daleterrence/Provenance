@@ -90,7 +90,7 @@
                                             <controls:ProfilePictureCircle Diameter="36" Margin="0,0,12,0" VerticalAlignment="Top"
                                                                            Source="{Binding Avatar}" />
                                             <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="Medium"
+                                                <TextBlock Text="{Binding Shown}" FontSize="14" FontWeight="Medium"
                                                            Foreground="{DynamicResource Text.1}" TextTrimming="CharacterEllipsis" />
                                                 <TextBlock Text="{Binding Comment}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"
                                                            Foreground="{DynamicResource Text.3}" />

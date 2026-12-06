@@ -197,7 +197,7 @@ public sealed partial class SocialSearch : ObservableObject
         }
         if (answer == RequestAnswer.Ignore && f.Key.Length > 0 && _social.Blocked.Any(x => x.Key == f.Key))
         {
-            _social.EditNote.Fail($"{f.Name} is already on your ignore list.");
+            _social.EditNote.Fail($"{f.Shown} is already on your ignore list.");
             return;
         }
         if (answer == RequestAnswer.Accept && !_social.OtherHandleOk(f)) return;

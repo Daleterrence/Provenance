@@ -73,14 +73,16 @@ public sealed class ChatSync(MailSendQueue sends)
         foreach (var m in snap.Messages)
         {
             if (m.IsChat && m.HasBody && m.Mid > 0) _mids[m.Key] = m.Mid;
-            var who =snap.Friends.FirstOrDefault(f => f.Key.Length > 0 && f.Key == m.FromKey)?.Name ?? m.From;
+            var friend = snap.Friends.FirstOrDefault(f => f.Key.Length > 0 && f.Key == m.FromKey)?.Name;
+            var who = friend ?? m.From;
             if (m.HasBody && noticeText(m) is { } line)
             {
                 if (!Mine(snap, m) && chat.MergeNotice(m, line))
                 {
                     changed = true;
                     news.Add(new(ChatNewsKind.Notice, who,
-                        SaysWho(m.Kind) ? $"{who} {char.ToLowerInvariant(line[0])}{line[1..]}" : line, InGame: m.ShownInGame));
+                        SaysWho(m.Kind) ? $"{friend ?? filtered(m.From)} {char.ToLowerInvariant(line[0])}{line[1..]}" : line,
+                        InGame: m.ShownInGame));
                 }
                 if (m.Mid > 0 && _acked.Add(m.Mid)) saved.Add(m.Mid);
                 // one FFXI filed while it runs is the game's file till the next login's import

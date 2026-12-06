@@ -129,7 +129,7 @@
                     <controls:ProfilePictureCircle Diameter="40" Margin="0,0,12,0" VerticalAlignment="Center"
                                                    Source="{Binding Friend.Avatar}" InGame="{Binding Friend.InGame}" />
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding Friend.Name}" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding Friend.Shown}" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                         <DockPanel Margin="0,2,0,0" Background="Transparent" behaviours:TrimTip.OnlyWhenCut="True"
                                    Visibility="{Binding Friend.Playing, Converter={StaticResource NullToVisibilityConverter}}">
                             <DockPanel.ToolTip>
@@ -193,7 +193,7 @@
         <TextBlock Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24" FontSize="12"
                    Foreground="{DynamicResource Text.3}" TextWrapping="Wrap" TextAlignment="Center"
                    Style="{StaticResource ShowWhenZero}" behaviours:State.Count="{Binding Conversation.Count}">
-            <Run Text="No messages with " /><Run Text="{Binding Friend.Name, Mode=OneWay}" /><Run Text=" yet." />
+            <Run Text="No messages with " /><Run Text="{Binding Friend.Shown, Mode=OneWay}" /><Run Text=" yet." />
         </TextBlock>
         <Border Grid.Row="2" Style="{StaticResource FooterBar}">
             <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto">

@@ -141,12 +141,12 @@ public partial class MainViewModel : ObservableObject
 
         Multi.RequestShow += () => RequestShow?.Invoke();
         Multi.RequestExit += why => RequestExit?.Invoke(why);
-        Social.MessageReceived += (from, text) => Alert(NoticeKind.Message, from, $"New message from {from}: {TextBits.Preview(text, 60)}");
+        Social.MessageReceived += (from, text) => Alert(NoticeKind.Message, from, $"New message from {Social.ShownName(from)}: {TextBits.Preview(text, 60)}");
         Social.FriendRequestReceived += (who, mid) =>
-            Alert(NoticeKind.FriendRequest, null, $"{who} sent you a friend request. Open {FriendsWindowTitle} to answer it.", "AccountPlusOutline",
+            Alert(NoticeKind.FriendRequest, null, $"{Social.ShownName(who)} sent you a friend request. Open {FriendsWindowTitle} to answer it.", "AccountPlusOutline",
                   stays: true, request: mid);
         Social.GroupInviteReceived += (who, mid) =>
-            Alert(NoticeKind.GroupInvite, who, $"{who} invited you to a friend group. Open {FriendsWindowTitle} to answer it.", "BellOutline",
+            Alert(NoticeKind.GroupInvite, who, $"{Social.ShownName(who)} invited you to a friend group. Open {FriendsWindowTitle} to answer it.", "BellOutline",
                   request: mid);
         Social.NoticeReceived += (who, text) => Alert(NoticeKind.Answer, who, text, "BellOutline");
         Social.MessagesFailed += text => Notice.Show(text, "AlertCircleOutline", kept: true);

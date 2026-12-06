@@ -15,12 +15,12 @@ public sealed class PoppedConversation : ObservableObject
     public SocialMessages Messages { get; }
     public FriendItem Friend => _friend;
 
-    public string Title => $"MESSAGES - {_friend.Name}";
+    public string Title => $"MESSAGES - {_friend.Shown}";
 
     internal void Update(FriendItem friend)
     {
         if (ReferenceEquals(friend, _friend)) return;
-        bool renamed = friend.Name != _friend.Name;
+        bool renamed = friend.Shown != _friend.Shown;
         _friend = friend;
         OnPropertyChanged(nameof(Friend));
         if (renamed) OnPropertyChanged(nameof(Title));

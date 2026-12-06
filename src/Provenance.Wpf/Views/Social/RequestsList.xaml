@@ -21,7 +21,7 @@
                 <controls:ProfilePictureCircle Diameter="36" Margin="0,0,12,0" VerticalAlignment="Top"
                                                Source="{Binding Avatar}" />
                 <StackPanel Grid.Column="1">
-                    <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="Medium" Foreground="{DynamicResource Text.1}"
+                    <TextBlock Text="{Binding Shown}" FontSize="14" FontWeight="Medium" Foreground="{DynamicResource Text.1}"
                                TextTrimming="CharacterEllipsis" />
                     <TextBlock Text="{Binding Comment}" FontSize="12" Foreground="{DynamicResource Text.3}" TextWrapping="Wrap"
                                Margin="0,1,0,0" Visibility="{Binding Comment, Converter={StaticResource NullToVisibilityConverter}}" />

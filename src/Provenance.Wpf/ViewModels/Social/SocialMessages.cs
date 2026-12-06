@@ -76,9 +76,9 @@ public sealed partial class SocialMessages : ObservableObject
         { CanMessage: true, Online: true } => "This sends a PlayOnline message.",
         { CanMessage: true } f => $"{f.Name}'s offline, so they'll get this next time they log in.",
         { Pending: true } f => $"You can message {f.Name} once they accept your friend request.",
-        { IsRequest: true } f => $"Accept {f.Name}'s friend request to send them messages.",
+        { IsRequest: true } f => $"Accept {f.Shown}'s friend request to send them messages.",
         { IsGroupInvite: true } => "You can't reply to a group invitation, only accept or decline it.",
-        var f => $"PlayOnline messages only go to friends. Add {f.Name} as a friend to reply.",
+        var f => $"PlayOnline messages only go to friends. Add {f.Shown} as a friend to reply.",
     };
 
     public bool ConversationVisible

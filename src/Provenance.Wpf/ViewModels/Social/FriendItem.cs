@@ -15,6 +15,8 @@ public sealed record FriendItem(string Name, string Playing, string Comment, str
     public string PartyTip => HasPartyIcon ? PartyText.Tip(Party) : "";
     public PartyIconView? PartyIcon => HasPartyIcon ? new PartyIconView(PartyIconFile, PartyTip) : null;
     public string Key { get; init; } = "";
+    public string? ShownAs { get; init; }
+    public string Shown => ShownAs ?? Name;
     public bool Pending { get; init; }
     public int RequestMid { get; init; }
     public int ToSlot { get; init; } = -1;
