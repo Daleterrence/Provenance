@@ -12,7 +12,7 @@ typedef struct {
     BYTE att[0x20];
     int has_att;
     int stored, shome, has_twin, twin_deleted, del_tries, del_lost, moved, move_fails;
-    int filed, srv_gone, del_failed, read_want, del_early, shown;
+    int filed, srv_gone, del_failed, read_want, del_early, shown, twin_get;
     int read_tries, read_err;
     ULONGLONG del_at, move_at, read_at;
     char sname[100];
@@ -109,6 +109,7 @@ static void mail_inbox_stored_twin(mailrec *m, const BYTE *hdr)
     memset(m->twin, 0, sizeof m->twin);
     memcpy(m->twin, hdr, MAIL_KEY_SIZE);
     m->has_twin = 1;
+    m->twin_get = 1;
     base_log("messages: the server's copy of a stored request or invitation joined it\r\n");
     if (m->state == 5) {
         m->state = 8;
@@ -433,6 +434,43 @@ static int mail_inbox_lane_busy(int kind, int idx)
         if (g_s.mail_lanes[l].job >= 0 && g_s.mail_lanes[l].kind == kind && (kind == 1 || g_s.mail_lanes[l].idx == idx)) return 1;
     return 0;
 }
+static void mail_inbox_twin_read_done(int lane, int r)
+{
+    mailrec *m = &g_mail[g_s.mail_lanes[lane].idx];
+    MAIL(m->twin)->body = NULL;
+    HeapFree(GetProcessHeap(), 0, g_s.mail_lanes[lane].body);
+    g_s.mail_lanes[lane].body = NULL;
+    m->twin_get = 0;
+    if (r == 1) m->del_early = 1;
+    base_log(r == 1 ? "messages: the server's copy was read again, not filed twice\r\n"
+                    : "messages: reading the server's copy again failed %d - it stays till the answer\r\n", r);
+}
+static int mail_inbox_twin_read_start(BYTE *b, int lane)
+{
+    for (int i = 0; i < g_s.mail_n; i++) {
+        mailrec *m = &g_mail[i];
+        DWORD len = MAIL(m->twin)->len;
+        char *body;
+        int t;
+        if (!m->twin_get || !m->has_twin || m->twin_deleted || mail_inbox_lane_busy(3, i)) continue;
+        if (len == 0 || len > 0x101100 || !(body = (char *)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, len + 1))) {
+            m->twin_get = 0;
+            continue;
+        }
+        MAIL(m->twin)->body = body;
+        t = pc_mail_read(b, m->twin);
+        if (t != NO_SLOT) base_log("messages: read start -> %d (a stored request's server copy)\r\n", t);
+        if (t < 0) {
+            MAIL(m->twin)->body = NULL;
+            HeapFree(GetProcessHeap(), 0, body);
+            if (t != NO_SLOT) m->twin_get = 0;
+            return 1;
+        }
+        g_s.mail_lanes[lane].job = t; g_s.mail_lanes[lane].kind = 3; g_s.mail_lanes[lane].idx = i; g_s.mail_lanes[lane].body = body;
+        return 1;
+    }
+    return 0;
+}
 static void mail_inbox_fetch_start(BYTE *b, int lane)
 {
     int i, t;
@@ -447,6 +485,7 @@ static void mail_inbox_fetch_start(BYTE *b, int lane)
         g_s.mail_lanes[lane].job = t; g_s.mail_lanes[lane].kind = 1;
         return;
     }
+    if (mail_inbox_twin_read_start(b, lane)) return;
     for (i = mail_inbox_next(0, 1); i >= 0; i = mail_inbox_next(g_mail[i].mid, 1)) {
         mailrec *m = &g_mail[i];
         DWORD len = MAIL(m->hdr)->len;
@@ -511,6 +550,7 @@ static int mail_inbox_delete_due(const mailrec *m, ULONGLONG now)
     if (m->del_tries && (g_s.draining || now < m->del_at)) return 0;
     if (m->state == 4) return 1;
     if (m->state == 1) return m->filed && !m->srv_gone && !m->del_failed;
+    if (m->twin_get && !g_s.draining) return 0;
     return (m->state == 8 || (m->state == 7 && m->del_early)) && m->has_twin && !m->twin_deleted && !m->del_lost &&
            m->del_tries < STORED_TRIES && now >= m->del_at;
 }
@@ -562,7 +602,9 @@ static void mail_inbox_pump(BYTE *b)
         if (g_s.mail_lanes[i].job >= 0 &&
             (r = g_s.mail_lanes[i].kind == 1 ? pc_mail_list_check(b, g_s.mail_lanes[i].job) : pc_mail_read_check(b, g_s.mail_lanes[i].job)) != 0) {
             g_s.mail_lanes[i].job = -1;
-            if (g_s.mail_lanes[i].kind == 1) mail_inbox_list_done(r); else mail_inbox_read_done(b, i, r);
+            if (g_s.mail_lanes[i].kind == 1) mail_inbox_list_done(r);
+            else if (g_s.mail_lanes[i].kind == 3) mail_inbox_twin_read_done(i, r);
+            else mail_inbox_read_done(b, i, r);
             done = 1;
         }
     if (g_s.del_job >= 0 && (r = pc_mail_delete_check(b, g_s.del_job)) != 0) {
@@ -657,7 +699,7 @@ static int mail_inbox_twin_pending(void)
 {
     for (int i = 0; i < g_s.mail_n; i++) {
         const mailrec *m = &g_mail[i];
-        if (m->state == 8) return 1;
+        if (m->state == 8 && !(g_s.draining && m->del_tries)) return 1;
         if (g_store_open && m->filed && (mail_inbox_delete_due(m, ~0ULL) || (m->read_want && !m->del_failed))) return 1;
     }
     return g_store_open && message_store_imp_pending();

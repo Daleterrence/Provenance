@@ -346,7 +346,7 @@ static void hold_run(BYTE *b)
             login_account_blocked(b, "jail");
         }
         hold_status_turn(b);
-        /* the new-mail flag (svc 0x1460, set by a push), cleared with 0x1464(0) like the viewer (app.dll 0x1019fef3 in 1.18.15e) */
+        /* the new-mail flag (svc 0x1460, set by a push), cleared with 0x1464(0) like the viewer */
         if (!g_lean && pc_has(b, SV_NEW_MAIL_FLAG) && pc_new_mail_flag(b)) {
             pc_set_new_mail_flag(b, 0);
             base_log("messages: new messages flag set - listing the inbox\r\n");
