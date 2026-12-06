@@ -77,6 +77,7 @@ typedef struct hook_session {
     ULONGLONG mail_retry_at;
     volatile int mail_refresh;
     volatile LONG push_n;
+    int receipt_n;
     int sent_ids_n;
     int sent_ids_next;
     int returned_n;

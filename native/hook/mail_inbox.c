@@ -36,7 +36,9 @@ static int g_mail_fresh;
 static char g_mail_state[24] = "pending";
 static volatile int g_mail_raw_new;
 static int g_mail_fails;
-static BYTE g_push_q[8][MAIL_KEY_SIZE];
+#define NOTICE_MAX 64
+static BYTE g_push_q[NOTICE_MAX][MAIL_KEY_SIZE];
+static __declspec(align(8)) BYTE g_receipt_q[NOTICE_MAX][MAIL_BUILT_SIZE + 8];
 
 /* body "subject 0x07 text 0x00 [attachment]". Group invitations and their answers add a type-10 {u64 group id,
    char[0x14] name} (svc 0x440 appends it raw). */
@@ -198,8 +200,49 @@ static void __cdecl mail_inbox_evt(int code, void *arg)
     if (code >= 2 && code <= 6) g_snap_dirty = 1;
     if (code == 0 && arg && !IsBadReadPtr(arg, MAIL_KEY_SIZE)) {
         LONG n = g_s.push_n;
-        if (n < 8) { memcpy(g_push_q[n], arg, MAIL_KEY_SIZE); g_s.push_n = n + 1; }
-        else base_log("messages: notice dropped, 8 are already waiting for the next turn\r\n");
+        if (n < NOTICE_MAX) { memcpy(g_push_q[n], arg, MAIL_KEY_SIZE); g_s.push_n = n + 1; }
+        else base_log("messages: notice dropped, %d are already waiting for the next turn\r\n", NOTICE_MAX);
+    }
+}
+static void mail_inbox_receipt_want(const BYTE *h)
+{
+    if (((MAIL(h)->flags >> 12) & 3) || g_s.receipt_n >= NOTICE_MAX) return;
+    memset(g_receipt_q[g_s.receipt_n], 0, sizeof g_receipt_q[0]);
+    memcpy(g_receipt_q[g_s.receipt_n++], h, MAIL_KEY_SIZE);
+}
+static void mail_inbox_receipt_build(BYTE *b, pol_mail *r)
+{
+    pol_handle mine;
+    DWORD lo = r->from_lo, hi = r->from_hi;
+    BYTE slot = r->from_slot;
+    r->from_lo = r->to_lo; r->from_hi = r->to_hi; r->from_slot = r->to_slot;
+    r->to_lo = lo; r->to_hi = hi; r->to_slot = slot;
+    memset(r->name, 0, sizeof r->name);
+    memset(&mine, 0, sizeof mine);
+    if (pc_has(b, SV_GET_HANDLE)) pc_get_handle(b, r->from_slot, &mine);
+    if (mine.lo & 1) lstrcpynA(r->name, mine.name, sizeof r->name);
+    r->len = 2;
+    r->flags = (r->flags & MAIL_VALID) | 0x5000;
+    r->r40 = 1000;
+    ((BYTE *)r)[MAIL_BUILT_SIZE] = 0x07;
+}
+static void mail_inbox_receipts(BYTE *b)
+{
+    static int said;
+    int r;
+    if (!pc_has(b, SV_MAIL_RECEIPT)) g_s.receipt_n = 0;
+    while (g_s.receipt_n > 0) {
+        if (!pc_mail_receipt(g_receipt_q[0])) mail_inbox_receipt_build(b, MAIL(g_receipt_q[0]));
+        r = pc_mail_send_receipt(b, g_receipt_q[0]);
+        if (r < 0) {
+            if (said != r) base_log("messages: receipt not sent (%d) - again next turn\r\n", r);
+            said = r;
+            return;
+        }
+        said = 0;
+        mail_inbox_log_hdr("receipt sent", g_receipt_q[0]);
+        g_s.receipt_n--;
+        memmove(g_receipt_q[0], g_receipt_q[1], g_s.receipt_n * sizeof g_receipt_q[0]);
     }
 }
 static void __cdecl mail_inbox_raw(void *arg)
@@ -207,6 +250,7 @@ static void __cdecl mail_inbox_raw(void *arg)
     BYTE *h = (BYTE *)arg;
     if (!h || IsBadReadPtr(h, sizeof(pol_mail))) return;
     mail_inbox_log_hdr("real-time", h);
+    mail_inbox_receipt_want(h);
     if (pc_mail_receipt(h)) return;
     mailrec *m = mail_inbox_add(h);
     if (m) {
@@ -492,6 +536,7 @@ static void mail_inbox_delete_start(BYTE *b)
 static void mail_inbox_pump(BYTE *b)
 {
     int i, r, done = 0;
+    mail_inbox_receipts(b);
     for (i = 0; i < g_s.push_n; i++) {
         mail_inbox_log_hdr("notice", g_push_q[i]);
         mail_inbox_add(g_push_q[i]);

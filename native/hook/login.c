@@ -498,6 +498,14 @@ static void login_auth_run(BYTE *b)
 }
 #define LOGIN_ID_SIZE 16
 #define LOGIN_PW_SIZE 40
+static void login_push_callbacks(BYTE *b)
+{
+    void *cb[6];
+    if (!pc_has(b, SV_SET_PUSH_CALLBACKS)) return;
+    chat_frame_push_callbacks(b, cb);
+    pc_set_push_callbacks(b, cb);
+    base_log("messages: push callbacks registered (svc 0xd9c)\r\n");
+}
 static void login_session(BYTE *b, char *id, char *pw)
 {
     char what[48];
@@ -543,8 +551,10 @@ static void login_session(BYTE *b, char *id, char *pw)
     if (flags & 1) base_log("login: result flags %04x (bit 0 set, polcore carries on)\r\n", flags);
     if (jail) login_account_blocked(b, "jail");
     login_home_pick(b);
-    if (!g_lean)
+    if (!g_lean) {
         pc_message_notices(b, 1);
+        login_push_callbacks(b);
+    }
     login_loads(b, all, 5);
     g_friends_loaded = all[1].res == 1;
     g_groups_loaded = all[4].res == 1;

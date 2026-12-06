@@ -61,15 +61,6 @@ static void hold_status_turn(BYTE *b)
         login_status_start(b, -2, -2, 1000);
     }
 }
-static void hold_push_callbacks(BYTE *b)
-{
-    void *cb[6];
-    if (!pc_has(b, SV_SET_PUSH_CALLBACKS)) return;
-    chat_frame_push_callbacks(b, cb);
-    pc_set_push_callbacks(b, cb);
-    base_log("messages: push callbacks registered (svc 0xd9c)\r\n");
-}
-
 static void hold_db_reads_abandon(BYTE *b)
 {
     if (g_prof.step != 0) profiles_profile_abandon(b);
@@ -262,7 +253,7 @@ static void hold_go_full(BYTE *b)
     base_log("hold: adding friends and messages to this session\r\n");
     if (pc_has(b, SV_MESSAGE_NOTICES)) pc_message_notices(b, 1);
     g_lean = 0;
-    hold_push_callbacks(b);
+    login_push_callbacks(b);
     message_store_import(b);
     base_log("hold: friends and messages added\r\n");
     g_snap_dirty = 1;
@@ -321,7 +312,6 @@ static void hold_run(BYTE *b)
     base_log(LOG_HELD "; waiting for Play (POL_CRED_PLAY)\r\n");
     if (g_lean) base_log("hold: no friends or messages for this session\r\n");
     g_store_open = 1;
-    if (!g_lean) hold_push_callbacks(b);
     hold_handle(b);
     if (!g_lean) message_store_import(b);
     g_in_hold = 1;

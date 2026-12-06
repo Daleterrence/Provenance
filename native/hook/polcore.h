@@ -311,6 +311,8 @@ PC_SVC2(int, pc_my_comment, SV_MY_COMMENT, int, who, WCHAR *, out)
 PC_SVC2(int, pc_mail_list, SV_MAIL_LIST, void *, out, int, max)
 #define SV_MAIL_LIST_CHECK 0x528
 PC_SVC1(int, pc_mail_list_check, SV_MAIL_LIST_CHECK, int, job)
+#define SV_MAIL_RECEIPT    0x534   /* only the header goes out, and its text form is written at msg + 0x48 */
+PC_SVC1(int, pc_mail_send_receipt, SV_MAIL_RECEIPT, void *, msg)
 #define SV_MAIL_READ       0x518
 PC_SVC1(int, pc_mail_read, SV_MAIL_READ, void *, hdr)
 #define SV_MAIL_READ_CHECK 0x51c
