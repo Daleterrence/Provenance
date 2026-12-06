@@ -222,7 +222,7 @@ public sealed partial class GroupsViewModel : ObservableObject
     {
         if (!invite.IsGroupInvite || !_social.CanEditGroups || !_social.OtherHandleOk(invite)) return;
         var subject = accept ? _social.Viewer.Text(0x46d6, "Group registration accepted")
-                             : _social.Viewer.Text(0x46d8, "Group registration declined");
+                             : _social.Viewer.Text(0x46d1, "Friend registration declined");
         _login.InviteAccepted = accept;
         BeginGroup((pid, token) => SocialRequests.AnswerGroupInvite(pid, token, accept, invite.RequestMid, subject),
                    accept ? "You accepted the group invitation." : "You declined the group invitation.",
