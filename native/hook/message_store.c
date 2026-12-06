@@ -478,6 +478,9 @@ static int message_store_put(BYTE *b, int sub, const BYTE *hdr, const char *body
     lstrcpyA(tmp, path);
     lstrcatA(tmp, ".tmp");
     DeleteFileA(tmp);
+    /* a name of 96 or more is decoded as a message by anything that lists the folder */
+    lstrcpyA(tmp + lstrlenA(path) - 6, ".tmp");
+    DeleteFileA(tmp);
     f = CreateFileA(tmp, GENERIC_WRITE | DELETE, FILE_SHARE_READ | FILE_SHARE_DELETE, NULL, CREATE_NEW,
                     FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, NULL);
     if (f == INVALID_HANDLE_VALUE) {
