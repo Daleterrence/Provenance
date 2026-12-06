@@ -9,7 +9,7 @@ public sealed class MailSendQueue
     public const int AtOnce = 2;
     private readonly Queue<(int Row, string Name, string Token, string Text)> _queue = new();
     private readonly record struct SendOut(string Token, DateTime At, int Pid, string HookState = "",
-                                           DateTime HookSaid = default);
+                                           DateTime HookSaid = default, DateTime RetrySince = default);
     private readonly List<SendOut> _inFlight = new();
     private bool _closed;
 
@@ -24,7 +24,11 @@ public sealed class MailSendQueue
     public void HookSays(string token, string state)
     {
         if (_inFlight.FindIndex(x => x.Token == token) is var i and >= 0)
-            _inFlight[i] = _inFlight[i] with { HookState = state, HookSaid = Now() };
+            _inFlight[i] = _inFlight[i] with
+            {
+                HookState = state, HookSaid = Now(), At = state == "retrying" ? Now() : _inFlight[i].At,
+                RetrySince = state == "retrying" && _inFlight[i].HookState != "retrying" ? Now() : _inFlight[i].RetrySince,
+            };
     }
 
     public HashSet<string> StillPending()
@@ -55,8 +59,7 @@ public sealed class MailSendQueue
         {
             var x = _inFlight[i];
             if (Now() - x.At <= HookLimits.MailInFlight) continue;
-            bool withdrawn = i == newest &&
-                             HookFiles.Withdraw(x.Pid, HookContract.Requests.Send) == Withdrawal.Withdrawn;
+            bool withdrawn = i == newest && Withdraw(x) == Withdrawal.Withdrawn;
             if (!withdrawn && chat?.SetSendState(x.Token, "unconfirmed") == true) changed = true;
             _inFlight.RemoveAt(i);
         }
@@ -80,10 +83,11 @@ public sealed class MailSendQueue
         for (int i = newest; i >= 0; i--)
         {
             var x = _inFlight[i];
-            var w = i == newest ? HookFiles.Withdraw(x.Pid, HookContract.Requests.Send) : Withdrawal.Taken;
+            var w = i == newest ? Withdraw(x) : Withdrawal.Taken;
             bool held = x.HookState == "queued" && Now() - x.HookSaid >= TimeSpan.FromSeconds(1);
-            bool went = w == Withdrawal.Taken ? drained || !held
-                      : w == Withdrawal.Unknown && drained;
+            bool waiting = x.HookState == "retrying" && Now() - x.RetrySince < RetryNearlyDue;
+            bool went = !waiting &&
+                        (w == Withdrawal.Taken ? drained || !held : w == Withdrawal.Unknown && drained);
             states.Add((x.Token, went ? "unconfirmed" : notSent));
         }
         foreach (var q in _queue) states.Add((q.Token, notSent));
@@ -94,6 +98,20 @@ public sealed class MailSendQueue
     }
 
     public void Reopen() => _closed = false;
+
+    // the hook's retry goes 60s after the failure, and a snapshot can be a few seconds behind it
+    private static readonly TimeSpan RetryNearlyDue = TimeSpan.FromSeconds(55);
+
+    private static Withdrawal Withdraw(SendOut x)
+    {
+        try
+        {
+            if (File.ReadLines(HookFiles.PathFor(x.Pid, HookContract.Requests.Send)).Skip(1).FirstOrDefault() != x.Token)
+                return Withdrawal.Taken;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return HookFiles.Withdraw(x.Pid, HookContract.Requests.Send);
+    }
 
     // lines still waiting here never reached the hook, so they can't go once sending's off
     public bool FailQueued(ChatStore? chat, string state)

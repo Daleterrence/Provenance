@@ -224,6 +224,7 @@ public sealed partial class SocialSearch : ObservableObject
     private void ApplyAnswerState(PolSocialSnapshot snap)
     {
         if (!_login.Answer.Running || _login.AnswerFor is not { } f) return;
+        if (snap.SendRetrying(_login.Answer.Token)) _login.Answer.Restart(_social.Now);
         if (_login.Answer.Settle(snap.SendStateFor(_login.Answer.Token), "sent", _social.Now) is not { } st) return;
         _login.AnswerFor = null;
         _social.EditBusy = false;
@@ -307,6 +308,7 @@ public sealed partial class SocialSearch : ObservableObject
             });
         }
         if (!_login.Request.Running) return;
+        if (snap.SendRetrying(_login.Request.Token)) _login.Request.Restart(_social.Now);
         if (_login.Request.Settle(snap.SendStateFor(_login.Request.Token), "sent", _social.Now) is not { } rst) return;
         _social.EditBusy = false;
         if (rst != "sent")

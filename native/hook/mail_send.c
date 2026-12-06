@@ -1,5 +1,5 @@
 #define SEND_MAX 2
-typedef struct { BYTE *msg; int job; ULONGLONG started; char token[48]; } sendrec;
+typedef struct { BYTE *msg; int job, tries, err; ULONGLONG started, retry_at; char token[48]; } sendrec;
 static sendrec g_sq[SEND_MAX];
 static int mail_send_going(void) { return g_s.send_queue_n > 0; }
 static int mail_send_msg_jobs(void)
@@ -20,10 +20,17 @@ static int mail_send_msg_slot_ok(BYTE *b)
 {
     return mail_send_msg_jobs() < MSG_JOBS_MAX && mail_send_slots_free(b) >= 2;
 }
+static int mail_send_due(const sendrec *s, ULONGLONG now) { return s->job < 0 && now >= s->retry_at; }
 static int mail_send_built(void)
 {
-    for (int i = 0; i < g_s.send_queue_n; i++) if (g_sq[i].job < 0) return 1;
+    ULONGLONG now = GetTickCount64();
+    for (int i = 0; i < g_s.send_queue_n; i++) if (mail_send_due(&g_sq[i], now)) return 1;
     return 0;
+}
+static int mail_send_quiet(void)
+{
+    for (int i = 0; i < g_s.send_queue_n; i++) if (g_sq[i].job >= 0) return 0;
+    return g_s.send_queue_n < SEND_MAX && !mail_send_built();
 }
 
 static int mail_send_pace_check(const send_pace *p, ULONGLONG now)
@@ -111,14 +118,50 @@ static void mail_send_drop(int i)
     for (; i < g_s.send_queue_n - 1; i++) g_sq[i] = g_sq[i + 1];
     g_s.send_queue_n--;
 }
+static void mail_send_plain_back(BYTE *msg);
+static int mail_send_sent(BYTE *b, int i, ULONGLONG ms)
+{
+    sendrec *s = &g_sq[i];
+    s->job = -1;
+    mail_send_result(s->token, "sent", s->msg);
+    mail_send_sent_record(b, s->msg);
+    if (pc_mail_kind(s->msg) == 0) {
+        mail_send_plain_back(s->msg);
+        message_store_sent(b, s->msg);
+    }
+    mail_send_paced(1, ms);
+    mail_send_drop(i);
+    return 1;
+}
+/* the viewer never retries -0x106 */
+static int mail_send_failed(BYTE *b, int i, int r, ULONGLONG ms, int paced)
+{
+    sendrec *s = &g_sq[i];
+    char st[24];
+    s->job = -1;
+    if (r == NO_SLOT) return 0;
+    if (r == -0x14ca || r == -0x14cf) return mail_send_sent(b, i, ms);
+    if (paced && !s->tries) mail_send_paced(r, ms);
+    if (r != -0x106 && !g_s.pace.stopped && mail_inbox_again(b, &s->tries, r)) {
+        s->err = r;
+        s->retry_at = GetTickCount64() + MSG_RETRY_MS;
+        mail_send_note(s->token, "sending");
+        base_log("messages: send failed %d - again in 60s (try %d of %d)\r\n", r, s->tries, STORED_TRIES);
+        g_snap_dirty = 1;
+        return 0;
+    }
+    lstrcpyA(st, requests_failed(r));
+    mail_send_result(s->token, st, s->started ? s->msg : NULL);
+    mail_send_drop(i);
+    return 1;
+}
 static void mail_send_start(BYTE *b)
 {
     ULONGLONG now = GetTickCount64();
     int why = mail_send_pace_check(&g_s.pace, now), i, t;
     const char *no = mail_send_pace_refusal();
-    char st[24];
     sendrec *s;
-    for (i = 0; i < g_s.send_queue_n && g_sq[i].job >= 0; i++) ;
+    for (i = 0; i < g_s.send_queue_n && !mail_send_due(&g_sq[i], now); i++) ;
     if (i == g_s.send_queue_n) return;
     s = &g_sq[i];
     if (no) {
@@ -127,16 +170,14 @@ static void mail_send_start(BYTE *b)
         mail_send_drop(i);
         return;
     }
+    mail_send_plain_back(s->msg);
     t = (g_s.draining ? mail_send_msg_jobs() < MSG_JOBS_MAX : why == PACE_OK && mail_send_msg_slot_ok(b))
         ? pc_mail_send(b, s->msg)
         : NO_SLOT;
-    if (t == NO_SLOT) { mail_send_note(s->token, "queued"); return; }
+    if (t == NO_SLOT) { if (!s->tries) mail_send_note(s->token, "queued"); return; }
     base_log("messages: send start -> %d\r\n", t);
     if (t < 0) {
-        lstrcpyA(st, requests_failed(t));
-        mail_send_result(s->token, st, NULL);
-        if (t == -0x153a || t == -0x1540) mail_send_paced(t, 0);
-        mail_send_drop(i);
+        mail_send_failed(b, i, t, 0, t == -0x153a || t == -0x1540);
     } else {
         mail_send_pace_take(&g_s.pace, now);
         s->job = t;
@@ -171,9 +212,9 @@ static int mail_send_msg_build(BYTE *b, int kind, unsigned toLo, unsigned toHi, 
                    fromSlot, toSlot, 1000, att ? attType : 0, n);
     mail_send_keep_plain(msg);
     mail_inbox_log_hdr("send", msg);
+    memset(&g_sq[g_s.send_queue_n], 0, sizeof g_sq[0]);
     g_sq[g_s.send_queue_n].msg = msg;
     g_sq[g_s.send_queue_n].job = -1;
-    g_sq[g_s.send_queue_n].started = 0;
     lstrcpynA(g_sq[g_s.send_queue_n].token, g_s.send_token, sizeof g_sq[0].token);
     g_s.send_queue_n++;
     g_snap_dirty = 1;
@@ -233,19 +274,16 @@ static void mail_send_pump(BYTE *b)
     for (i = 0; i < g_s.send_queue_n; i++) {
         sendrec *s = &g_sq[i];
         if (s->job < 0 || (r = pc_mail_send_check(b, s->job)) == 0) continue;
-        s->job = -1;
-        if (r == 1) lstrcpyA(st, "sent"); else lstrcpyA(st, requests_failed(r));
-        mail_send_result(s->token, st, s->msg);
-        if (r == 1) mail_send_sent_record(b, s->msg);
-        if (r == 1 && pc_mail_kind(s->msg) == 0) {
-            mail_send_plain_back(s->msg);
-            message_store_sent(b, s->msg);
-        }
         ms = GetTickCount64() - s->started;
         base_log("messages: send done -> %d (%ums)\r\n", r, (unsigned)ms);
-        mail_send_paced(r, ms);
-        mail_send_drop(i--);
+        if (r == 1 ? mail_send_sent(b, i, ms) : mail_send_failed(b, i, r, ms, 1)) i--;
     }
+    for (i = 0; g_s.draining && i < g_s.send_queue_n; i++)
+        if (g_sq[i].job < 0 && g_sq[i].tries) {
+            lstrcpyA(st, requests_failed(g_sq[i].err));
+            mail_send_result(g_sq[i].token, st, g_sq[i].msg);
+            mail_send_drop(i--);
+        }
     if (mail_send_built()) { mail_send_start(b); return; }
     if (g_s.send_queue_n >= SEND_MAX || g_s.draining || g_s.answer_kind || handles_switching() || !requests_waiting(REQ_SEND) ||
         requests_new(REQ_ANSWER) || requests_new(REQ_GROUP))
@@ -396,10 +434,10 @@ static void mail_send_answer_pump(BYTE *b, int ctl)
         }
     }
     if (g_s.answer_kind && !g_s.answer_wait) {
-        if (g_s.send_queue_n) return;
+        if (!mail_send_quiet()) return;
         mail_send_answer_send(b);
         return;
     }
-    if (ctl && !g_s.draining && g_s.edit_job < 0 && !g_s.edit_upload_want && !g_s.comment_wanted && !g_s.send_queue_n)
+    if (ctl && !g_s.draining && g_s.edit_job < 0 && !g_s.edit_upload_want && !g_s.comment_wanted && mail_send_quiet())
         mail_send_answer_request(b);
 }

@@ -119,7 +119,7 @@ static void groups_request(BYTE *b)
     grp_hdr gh = { 0 };
     grp_mem m;
     int myClass = 0, haveGroup = 0, mid, slot, idx, cls, tcls, me, row, used = 0;
-    if (g_s.send_queue_n || g_s.answer_kind || mail_send_slots_free(b) < 1) return;
+    if (!mail_send_quiet() || g_s.answer_kind || mail_send_slots_free(b) < 1) return;
     if (requests_take(REQ_GROUP, buf, sizeof buf) < 0) return;
     p = buf;
     op = requests_line(&p); tok = requests_line(&p); gid = requests_line(&p); a = requests_line(&p);

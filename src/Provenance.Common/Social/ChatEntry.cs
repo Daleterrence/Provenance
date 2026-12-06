@@ -51,7 +51,7 @@ public sealed record ChatEntry(string Key, string Peer, bool Outgoing, string Su
         "failed:handle changing" => HookFailures.Messages.HandleChanging,
         "failed:busy" => HookFailures.Busy,
         "failed:returned" => HookFailures.Messages.Returned,
-        var s when s.StartsWith("failed", StringComparison.Ordinal) => HookFailures.Messages.Rejected,
+        var s when s.StartsWith("failed", StringComparison.Ordinal) => HookFailures.Messages.Refused(s),
         _ => "",
     };
 

@@ -234,6 +234,7 @@ public sealed partial class GroupsViewModel : ObservableObject
     internal void Apply(PolSocialSnapshot snap)
     {
         if (!_login.Group.Running) return;
+        if (snap.SendRetrying(_login.Group.Token)) _login.Group.Restart(_social.Now);
         bool mine = snap.GroupJob.Token == _login.Group.Token;
         string state;
         if (!_login.BySend) state = mine ? snap.GroupJob.State : "";

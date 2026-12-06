@@ -146,7 +146,7 @@ static void snapshot_social(BYTE *b)
     for (i = 0; i < g_s.send_queue_n; i++) {
         jw_obj(&w, NULL);
         jw_str(&w, "token", g_sq[i].token, 100);
-        jw_lit(&w, "state", g_sq[i].job >= 0 ? "sending" : "queued");
+        jw_lit(&w, "state", g_sq[i].job >= 0 ? "sending" : g_sq[i].tries ? "retrying" : "queued");
         jw_end(&w);
     }
     jw_end(&w);

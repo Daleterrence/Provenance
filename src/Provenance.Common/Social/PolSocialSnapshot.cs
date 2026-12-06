@@ -48,6 +48,9 @@ public sealed record PolSocialSnapshot(PolStatus MyStatus, string MyHandle, int 
         return SendResults.LastOrDefault(r => r.Token == token)?.State;
     }
 
+    public bool SendRetrying(string? token) =>
+        !string.IsNullOrEmpty(token) && SendQueue.Any(q => q.Token == token && q.State == "retrying");
+
     public HookJob EditJob { get; init; } = HookJob.None;
     public string MyComment { get; init; } = "";
     public string MyKey { get; init; } = "";

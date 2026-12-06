@@ -42,6 +42,9 @@ public static class HookFailures
         public const string GameOff = "You cannot send messages from Provenance whilst FINAL FANTASY XI is running.";
         public const string Returned = "Not delivered: PlayOnline sent it back.";
         public const string Rejected = "Not sent: PlayOnline didn't accept it.";
+        public static string Refused(string state) =>
+            SocialRequests.PolLine(state) is { } line ? $"Not sent: {line}"
+            : SocialRequests.PolError(state) is { } code ? $"{Rejected} {code}" : Rejected;
         public static string ListFailed(string state) => Failed("Messages couldn't be fetched.", state);
         public static string ReadFailed(string state) => Failed("A message couldn't be fetched.", state);
         private static string Failed(string what, string state) => SocialRequests.PolError(state) is { } error ? $"{what} {error}" : what;
