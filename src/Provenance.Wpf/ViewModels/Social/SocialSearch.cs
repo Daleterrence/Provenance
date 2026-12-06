@@ -200,6 +200,7 @@ public sealed partial class SocialSearch : ObservableObject
             _social.EditNote.Fail($"{f.Name} is already on your ignore list.");
             return;
         }
+        if (answer == RequestAnswer.Accept && !_social.OtherHandleOk(f)) return;
         if (!_social.BeginEdit(out var pid, out var token, followSend: true)) return;
         _login.Answer.Begin(token, HookLimits.Answer, _social.Now);
         _login.AnswerFor = f;

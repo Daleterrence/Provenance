@@ -220,7 +220,7 @@ public sealed partial class GroupsViewModel : ObservableObject
 
     public void AnswerInvite(FriendItem invite, bool accept)
     {
-        if (!invite.IsGroupInvite || !_social.CanEditGroups) return;
+        if (!invite.IsGroupInvite || !_social.CanEditGroups || !_social.OtherHandleOk(invite)) return;
         var subject = accept ? _social.Viewer.Text(0x46d6, "Group registration accepted")
                              : _social.Viewer.Text(0x46d8, "Group registration declined");
         _login.InviteAccepted = accept;

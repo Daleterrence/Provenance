@@ -16,6 +16,7 @@ static void message_store_msg_json(BYTE *b, jw *w, const BYTE *e, int mid, const
     jw_bool(w, "me", peers_is_me(b, MAIL(e)->from_lo, MAIL(e)->from_hi));
     jw_lit(w, "toKey", tk);
     jw_bool(w, "toMe", tome);
+    jw_uint(w, "toSlot", MAIL(e)->to_slot);
     jw_uint(w, "kind", kind);
     jw_uint(w, "time", MAIL(e)->time);
     jw_uint(w, "seq", MAIL(e)->seq);

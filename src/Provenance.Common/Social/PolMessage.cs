@@ -15,6 +15,7 @@ public sealed record PolMessage(string From, int FromSlot, int Kind, long Time, 
     public bool IsMe { get; init; }
     public string ToKey { get; init; } = "";
     public bool ToMe { get; init; }
+    public int ToSlot { get; init; } = -1;
     public bool Read { get; init; }
     public bool Ignored { get; init; }
     public string Group { get; init; } = "";

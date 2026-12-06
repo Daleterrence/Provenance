@@ -903,11 +903,11 @@ public partial class SocialViewModel : ObservableObject, ISocialSession
             if (m.Kind == PolMessage.KindGroupInvite)
                 items.Add(new FriendItem(m.From, "", m.Text.Length > 0 ? _viewer.Filtered(m.Text) : "Group invitation", "", false, -1,
                                          _avatars.NoProfilePicture, 0, FriendSection.GroupInvitations)
-                          { Key = m.FromKey, RequestMid = m.Mid, IsGroupInvite = true });
+                          { Key = m.FromKey, RequestMid = m.Mid, ToSlot = m.ToSlot, IsGroupInvite = true });
             else if (m.Kind == PolMessage.KindFriendRequest)
                 items.Add(new FriendItem(m.From, "", "Wants to be your friend", "", false, -1,
                                          _avatars.NoProfilePicture, 0, FriendSection.FriendRequests)
-                          { Key = m.FromKey, RequestMid = m.Mid, IsMe = m.IsMe, SenderIgnored = m.Ignored });
+                          { Key = m.FromKey, RequestMid = m.Mid, ToSlot = m.ToSlot, IsMe = m.IsMe, SenderIgnored = m.Ignored });
         if (_login.Chat != null)
         {
             var keys = items.Where(i => i.Key.Length > 0).Select(i => i.Key).ToHashSet(StringComparer.Ordinal);
@@ -1331,9 +1331,20 @@ public partial class SocialViewModel : ObservableObject, ISocialSession
     public const string DeclineInviteText = "Decline group invitation";
     public const string DeleteRequestText = "Delete friend request...";
 
+    private string? OtherHandle(FriendItem f) =>
+        _login.Last.Handles.FirstOrDefault(h => h.Slot == f.ToSlot) is { Active: false } to ? to.Name : null;
+
+    private static string OtherHandleNote(string handle) =>
+        $"sent to {handle}, not the handle you're using. Your answer is sent from {handle} and may show that you're online.";
+
+    internal bool OtherHandleOk(FriendItem f) =>
+        OtherHandle(f) is not { } handle ||
+        _dialogs.Confirm("Answer from " + handle, $"This was {OtherHandleNote(handle)} Answer anyway?", "ANSWER");
+
     private void DeclineRequest(FriendItem f)
     {
-        if (ConfirmDestructive("Decline friend request", $"Decline the friend request from {f.Name}?", "DECLINE"))
+        var other = OtherHandle(f) is { } handle ? $" It was {OtherHandleNote(handle)}" : "";
+        if (ConfirmDestructive("Decline friend request", $"Decline the friend request from {f.Name}?{other}", "DECLINE"))
             Search.AnswerRequest(f, RequestAnswer.Decline);
     }
 

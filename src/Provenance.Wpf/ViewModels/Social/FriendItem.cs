@@ -17,6 +17,7 @@ public sealed record FriendItem(string Name, string Playing, string Comment, str
     public string Key { get; init; } = "";
     public bool Pending { get; init; }
     public int RequestMid { get; init; }
+    public int ToSlot { get; init; } = -1;
     public bool IsGroupInvite { get; init; }
     public bool IsMe { get; init; }
     public bool SenderIgnored { get; init; }
