@@ -91,7 +91,7 @@ static void snapshot_friends(BYTE *b, jw *w, const pol_friend *rows, const pol_f
 
 static void snapshot_social(BYTE *b)
 {
-    char sk[17], cu[0x33 * 3 + 1], u8[0x33 * 3 + 1], hk[17], id[17];
+    char sk[17], cu[0x33 * 3 + 1], u8[0x33 * 3 + 1], hk[17], id[17], failed[24];
     WCHAR wc[0x34];
     DWORD ids[64];
     int i, k, ng, st, held = 0, have_hn = 0;
@@ -271,9 +271,10 @@ static void snapshot_social(BYTE *b)
         const mailrec *ml = &g_mail[i];
         int hold = mail_inbox_held(ml) || mail_inbox_undecided(b, ml) || ml->raw_pending;
         if (!mail_inbox_shown_kind(pc_mail_kind(ml->hdr))) continue;
+        if (ml->read_err) lstrcpyA(failed, requests_failed(ml->read_err)); else lstrcpyA(failed, "failed");
         held += hold;
         message_store_msg_json(b, &w, ml->hdr, ml->mid,
-                      hold ? "pending" : ml->state == 7 ? "stored" : ml->state == 3 ? "realtime" : ml->state == 2 ? "failed"
+                      hold ? "pending" : ml->state == 7 ? "stored" : ml->state == 3 ? "realtime" : ml->state == 2 ? failed
                                                      : ml->state == 1 ? "read" : "pending",
                       -1,   /* no read bit, a server copy hasn't got one */
                       (pc_mail_kind(ml->hdr) == 1 || pc_mail_kind(ml->hdr) == 0xe) ? mail_inbox_sender_ignored(b, ml->hdr) : -1,

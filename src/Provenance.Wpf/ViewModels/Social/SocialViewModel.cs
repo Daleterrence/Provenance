@@ -156,6 +156,7 @@ public partial class SocialViewModel : ObservableObject, ISocialSession
     public event Action<string, string>? NoticeReceived;
     public event Action<string>? MessagesFailed;
     private bool _listFailureTold;
+    private readonly HashSet<string> _readFailuresTold = [];
     public event Action<string, int>? FriendRequestReceived;
     public event Action<string, int>? GroupInviteReceived;
     public event Action<string>? FriendCameOnline;
@@ -680,6 +681,7 @@ public partial class SocialViewModel : ObservableObject, ISocialSession
         Avatar = null;
         AccountNotice = AccountBlock = null;
         _listFailureTold = false;
+        _readFailuresTold.Clear();
         _playSwitch = PlaySwitchState.Open;
         ShowPlayBlock();
         _goingOnline = false;
@@ -762,6 +764,9 @@ public partial class SocialViewModel : ObservableObject, ISocialSession
             _listFailureTold = true;
             MessagesFailed?.Invoke(HookFailures.Messages.ListFailed(snap.Mail));
         }
+        if (snap.Messages.Where(m => m.State.StartsWith("failed", StringComparison.Ordinal) && _readFailuresTold.Add(m.Key)).ToList()
+            is [var unread, ..])
+            MessagesFailed?.Invoke(HookFailures.Messages.ReadFailed(unread.State));
         MyComment = snap.MyComment;
         static string BlockedId(PolBlocked x) => $"{x.Index}/{x.Key}/{x.Name}";
         if (!Blocked.Select(BlockedId).SequenceEqual(snap.Blocked.Select(BlockedId)))

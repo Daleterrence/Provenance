@@ -13,7 +13,8 @@ typedef struct {
     int has_att;
     int stored, shome, has_twin, twin_deleted, del_tries, del_lost, moved, move_fails;
     int filed, srv_gone, del_failed, read_want, del_early, shown;
-    ULONGLONG del_at, move_at;
+    int read_tries, read_err;
+    ULONGLONG del_at, move_at, read_at;
     char sname[100];
 } mailrec;
 static int g_mail_listed;
@@ -26,9 +27,8 @@ static int message_store_imp_pending(void);
 static void message_store_imp_want(int mid);
 static int g_store_open;
 #define STORED_TRIES 3
-#define STORED_DEL_GAP_MS 5000
+#define MSG_RETRY_MS 60000
 #define STORED_MOVE_GAP_MS 2000
-#define LOST_SLOT (-0x1540)
 static mailrec g_mail[MAIL_MAX];
 static BYTE g_mail_seen[MAIL_SEEN][0x1a];
 static __declspec(align(8)) BYTE g_inbox[sizeof(pol_mail) * MAIL_MAX];
@@ -343,6 +343,22 @@ static void mail_inbox_list_done(int r)
     }
     base_log("messages: list done, %d on server, %d new\r\n", found, added);
 }
+static int mail_inbox_again(BYTE *b, int *tries, int r)
+{
+    return ++*tries < STORED_TRIES && pc_has(b, SV_RETRYABLE) && pc_retryable(b, r);
+}
+static void mail_inbox_read_failed(BYTE *b, mailrec *m, int r)
+{
+    if (r == NO_SLOT) return;
+    if (mail_inbox_again(b, &m->read_tries, r)) {
+        m->read_at = GetTickCount64() + MSG_RETRY_MS;
+        base_log("messages: body read failed %d - again in 60s (try %d of %d)\r\n", r, m->read_tries, STORED_TRIES);
+        return;
+    }
+    m->state = 2;
+    m->read_err = r;
+    base_log("messages: body read failed %d\r\n", r);
+}
 static void mail_inbox_read_done(BYTE *b, int lane, int r)
 {
     mailrec *m = &g_mail[g_s.mail_lanes[lane].idx];
@@ -355,8 +371,7 @@ static void mail_inbox_read_done(BYTE *b, int lane, int r)
         g_mail_fresh = 1;
         base_log("messages: body read (%u bytes)\r\n", MAIL(m->hdr)->len);
     } else {
-        m->state = 2;
-        base_log("messages: body read failed %d\r\n", r);
+        mail_inbox_read_failed(b, m, r);
     }
     MAIL(m->hdr)->body = NULL;
     HeapFree(GetProcessHeap(), 0, g_s.mail_lanes[lane].body);
@@ -392,7 +407,7 @@ static void mail_inbox_fetch_start(BYTE *b, int lane)
         mailrec *m = &g_mail[i];
         DWORD len = MAIL(m->hdr)->len;
         unsigned kd = pc_mail_kind(m->hdr);
-        if (mail_inbox_lane_busy(2, i)) continue;
+        if (mail_inbox_lane_busy(2, i) || GetTickCount64() < m->read_at) continue;
         if (len == 0 || len > 0x101100) { m->state = 2; continue; }
         if (kd == 0 && mail_inbox_sender_ignored(b, m->hdr)) {
             base_log("messages: chat message from an ignored sender - deleted unread\r\n");
@@ -420,26 +435,36 @@ static void mail_inbox_fetch_start(BYTE *b, int lane)
         if (t < 0) {
             MAIL(m->hdr)->body = NULL;
             HeapFree(GetProcessHeap(), 0, body);
-            if (t != NO_SLOT) m->state = 2;
+            mail_inbox_read_failed(b, m, t);
             return;
         }
         g_s.mail_lanes[lane].job = t; g_s.mail_lanes[lane].kind = 2; g_s.mail_lanes[lane].idx = i; g_s.mail_lanes[lane].body = body;
         return;
     }
 }
-static void mail_inbox_stored_delete_failed(mailrec *m, int r)
+static void mail_inbox_delete_failed(BYTE *b, mailrec *m, int r)
 {
-    m->del_tries++;
-    m->del_at = GetTickCount64() + STORED_DEL_GAP_MS;
-    if (r == LOST_SLOT) m->del_lost = 1;
-    base_log("store: the server copy's delete failed %d (try %d of %d%s)\r\n", r, m->del_tries, STORED_TRIES,
-             m->del_lost ? ", the slot's lost so no more" : "");
+    int again;
+    if (r == NO_SLOT) return;
+    again = mail_inbox_again(b, &m->del_tries, r);
+    m->del_at = GetTickCount64() + MSG_RETRY_MS;
+    if (m->state >= 7) {
+        if (!again && m->del_tries < STORED_TRIES) m->del_lost = 1;
+        base_log("store: the server copy's delete failed %d (try %d of %d%s)\r\n", r, m->del_tries, STORED_TRIES,
+                 m->del_lost ? ", it isn't tried again" : "");
+    } else if (again) {
+        base_log("messages: delete failed %d - again in 60s (try %d of %d)\r\n", r, m->del_tries, STORED_TRIES);
+    } else {
+        if (m->state == 4) m->state = 5; else m->del_failed = 1;
+        base_log("messages: delete failed %d - the message stays on the server\r\n", r);
+    }
 }
 static void mail_inbox_stored_pump(BYTE *b);
 static void mail_inbox_read_pump(BYTE *b);
 #define DELETE_STATES (1 << 1 | 1 << 4 | 1 << 7 | 1 << 8)
 static int mail_inbox_delete_due(const mailrec *m, ULONGLONG now)
 {
+    if (m->del_tries && (g_s.draining || now < m->del_at)) return 0;
     if (m->state == 4) return 1;
     if (m->state == 1) return m->filed && !m->srv_gone && !m->del_failed;
     return (m->state == 8 || (m->state == 7 && m->del_early)) && m->has_twin && !m->twin_deleted && !m->del_lost &&
@@ -456,12 +481,8 @@ static void mail_inbox_delete_start(BYTE *b)
         t = pc_mail_delete(b, h);
         if (t == NO_SLOT) return;
         base_log("messages: delete start -> %d (from slot %u to slot %u)\r\n", t, MAIL(h)->from_slot, MAIL(h)->to_slot);
-        if (t < 0 && m->state >= 7) {
-            mail_inbox_stored_delete_failed(m, t);
-            continue;
-        }
         if (t < 0) {
-            if (m->state == 4) m->state = 5; else m->del_failed = 1;
+            mail_inbox_delete_failed(b, m, t);
             continue;
         }
         g_s.del_job = t; g_s.del_idx = i;
@@ -502,14 +523,13 @@ static void mail_inbox_pump(BYTE *b)
     if (g_s.del_job >= 0 && (r = pc_mail_delete_check(b, g_s.del_job)) != 0) {
         mailrec *dm = &g_mail[g_s.del_idx];
         g_s.del_job = -1;
-        if (dm->state == 7 || dm->state == 8) {
-            if (r == 1) { dm->twin_deleted = 1; base_log("messages: deleted from the server after saving\r\n"); }
-            else mail_inbox_stored_delete_failed(dm, r);
+        if (r != 1) {
+            mail_inbox_delete_failed(b, dm, r);
         } else {
-            if (r == 1) dm->srv_gone = 1; else dm->del_failed = 1;
+            if (dm->state == 7 || dm->state == 8) dm->twin_deleted = 1;
+            else dm->srv_gone = 1;
             if (dm->state == 4) dm->state = 5;
-            if (r == 1) base_log("messages: deleted from the server after saving\r\n");
-            else base_log("messages: delete failed %d - the message stays on the server\r\n", r);
+            base_log("messages: deleted from the server after saving\r\n");
         }
         done = 1;
     }

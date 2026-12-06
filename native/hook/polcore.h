@@ -152,6 +152,8 @@ static int pc_viewer_language_or(BYTE *b, int none) { return pc_has(b, SV_VIEWER
 PC_SVC4(int, pc_data_path, SV_DATA_PATH, int, id, WCHAR *, out, int, cap, int, flags)
 #define SV_DATA_FILE               0x16c8
 PC_SVC4(int, pc_data_file, SV_DATA_FILE, int, id, WCHAR *, out, int, cap, int, flags)
+#define SV_RETRYABLE               0x114c
+PC_SVC1(int, pc_retryable, SV_RETRYABLE, int, code)
 #define SV_DIC_RELOCATE            0x1154
 static void *pc_dic_relocate(BYTE *b, void *dic, int size)
 {
