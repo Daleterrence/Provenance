@@ -68,6 +68,10 @@
                                     Content="Send again" Visibility="Collapsed" Click="OnResend" />
                             <Button x:Name="RemoveLine" Style="{StaticResource LineLink}" Foreground="{DynamicResource Text.3}"
                                     Content="Remove" Visibility="Collapsed" Click="OnRemoveFailed" />
+                            <Button x:Name="SendStored" Style="{StaticResource LineLink}" Foreground="{DynamicResource Primary}"
+                                    Content="Send" Visibility="Collapsed" Click="OnSendStored" />
+                            <Button x:Name="DeleteStored" Style="{StaticResource LineLink}" Foreground="{DynamicResource Text.3}"
+                                    Content="Delete" Visibility="Collapsed" Click="OnDeleteStored" />
                         </StackPanel>
                     </StackPanel>
                 </Grid>
@@ -87,6 +91,17 @@
                     <Setter TargetName="Retry" Property="Visibility" Value="Visible" />
                     <Setter TargetName="RemoveLine" Property="Visibility" Value="Visible" />
                 </DataTrigger>
+                <DataTrigger Binding="{Binding Unsent}" Value="True">
+                    <Setter TargetName="Meta" Property="Visibility" Value="Visible" />
+                </DataTrigger>
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding CanSendStored}" Value="True" />
+                        <Condition Binding="{Binding DataContext.Social.GameRunning, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Value="False" />
+                    </MultiDataTrigger.Conditions>
+                    <Setter TargetName="SendStored" Property="Visibility" Value="Visible" />
+                    <Setter TargetName="DeleteStored" Property="Visibility" Value="Visible" />
+                </MultiDataTrigger>
                 <DataTrigger Binding="{Binding State}" Value="notice">
                     <Setter TargetName="Line" Property="HorizontalAlignment" Value="Center" />
                     <Setter TargetName="TheirProfilePicture" Property="Visibility" Value="Collapsed" />

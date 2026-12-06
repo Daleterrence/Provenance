@@ -1,5 +1,5 @@
 #define SEND_MAX 2
-typedef struct { BYTE *msg; int job, tries, err; ULONGLONG started, retry_at; char token[48]; } sendrec;
+typedef struct { BYTE *msg; int job, tries, err; ULONGLONG started, retry_at; char token[48], stored[100]; } sendrec;
 static sendrec g_sq[SEND_MAX];
 static int mail_send_going(void) { return g_s.send_queue_n > 0; }
 static int mail_send_msg_jobs(void)
@@ -129,6 +129,7 @@ static int mail_send_sent(BYTE *b, int i, ULONGLONG ms)
         mail_send_plain_back(s->msg);
         message_store_sent(b, s->msg);
     }
+    if (s->stored[0]) message_store_unsent_gone(s->stored);
     mail_send_paced(1, ms);
     mail_send_drop(i);
     return 1;
@@ -220,6 +221,30 @@ static int mail_send_msg_build(BYTE *b, int kind, unsigned toLo, unsigned toHi, 
     g_snap_dirty = 1;
     return n;
 }
+static void mail_send_stored(BYTE *b, char *buf)
+{
+    char name[100];
+    BYTE *msg;
+    sendrec *s = &g_sq[g_s.send_queue_n];
+    if (g_s.send_queue_n >= SEND_MAX || !(msg = message_store_unsent(b, buf, name))) { mail_send_fail("failed:no such message"); return; }
+    for (int i = 0; i < g_s.send_queue_n; i++)
+        if (!lstrcmpA(g_sq[i].stored, name)) {
+            HeapFree(GetProcessHeap(), 0, msg);
+            mail_send_fail("failed:busy");
+            return;
+        }
+    mail_send_keep_plain(msg);
+    mail_inbox_log_hdr("send", msg);
+    memset(s, 0, sizeof *s);
+    s->msg = msg;
+    s->job = -1;
+    lstrcpynA(s->token, g_s.send_token, sizeof s->token);
+    lstrcpyA(s->stored, name);
+    g_s.send_queue_n++;
+    g_snap_dirty = 1;
+    base_log("messages: send of an unsent message from s\\b (body %u bytes)\r\n", MAIL(msg)->len);
+    mail_send_start(b);
+}
 static void mail_send_parse(BYTE *b, char *buf)
 {
     static char sj_subj[0x84], sj_text[0x1004];
@@ -232,6 +257,7 @@ static void mail_send_parse(BYTE *b, char *buf)
         lstrcpynA(g_s.send_token, q, (tl < (int)sizeof g_s.send_token - 1 ? tl : (int)sizeof g_s.send_token - 1) + 1);
     }
     if (mail_send_pace_refusal()) { mail_send_fail(mail_send_pace_refusal()); return; }
+    if (buf[0] == 's' && buf[1] == '|') { mail_send_stored(b, buf); return; }
     while (*p >= '0' && *p <= '9' && digits < 4) { row = row * 10 + (*p++ - '0'); digits++; }
     if (*p == '\r') p++;
     if (!digits || *p != '\n') { mail_send_fail("failed:bad request"); return; }

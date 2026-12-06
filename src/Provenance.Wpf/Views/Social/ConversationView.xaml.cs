@@ -72,6 +72,16 @@ public partial class ConversationView : UserControl
         if (Messages is { } m && sender is FrameworkElement { DataContext: ChatEntry entry }) m.Resend(entry);
     }
 
+    private void OnSendStored(object sender, RoutedEventArgs e)
+    {
+        if (Messages is { } m && sender is FrameworkElement { DataContext: ChatEntry entry }) m.SendStored(entry);
+    }
+
+    private void OnDeleteStored(object sender, RoutedEventArgs e)
+    {
+        if (Messages is { } m && sender is FrameworkElement { DataContext: ChatEntry entry }) m.DeleteStored(entry);
+    }
+
     private void OnRemoveFailed(object sender, RoutedEventArgs e)
     {
         if (Messages is { } m && sender is FrameworkElement { DataContext: ChatEntry entry }) m.RemoveFailedLine(entry);

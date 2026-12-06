@@ -85,6 +85,9 @@ public sealed class ChatStore
         return true;
     }
 
+    public bool MarkStoredSent(string key) =>
+        Stat().UnsentKeys.Contains(key) && Replace(key, e => e with { State = "sent" });
+
     public string NameFor(string key) => key.Length > 0 && Stat().NameByKey.TryGetValue(key, out var n) ? n : "";
 
     public void AddNote(string peer, string peerKey, string text)

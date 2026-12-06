@@ -16,6 +16,9 @@ public static class SocialRequests
     public static bool Send(int pid, int friendRow, string friendName, string token, string subject, string text) =>
         HookFiles.WriteRequest(pid, HookContract.Requests.Send, friendRow, token, friendName, Pol(subject), HookFiles.Body(Pol(text)));
 
+    public static bool SendStored(int pid, string token, ChatEntry e) =>
+        HookFiles.WriteRequest(pid, HookContract.Requests.Send, $"s|{e.Time}|{e.Seq}|{e.PeerKey}", token);
+
     public static bool Ack(int pid, IEnumerable<int> mids)
     {
         try { return HookFiles.WriteRequest(pid, HookContract.Requests.Ack, Unread(pid, HookContract.Requests.Ack, mids.Select(m => m.ToString()))); }

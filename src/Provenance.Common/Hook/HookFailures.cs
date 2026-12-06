@@ -30,6 +30,7 @@ public static class HookFailures
         public const string NoAnswer = "Not sent: PlayOnline didn't answer.";
         public const string Unconfirmed = "Not confirmed: Provenance didn't hear back from PlayOnline. It might still have been sent.";
         public const string Unsent = "Not sent: FINAL FANTASY XI didn't finish sending it.";
+        public const string StoredGone = "Not sent: FINAL FANTASY XI doesn't have this message any more.";
         public const string FriendListChanged = "Not sent: the friend list changed.";
         public const string NotAccepted = "Not sent: this person hasn't accepted your friend request yet.";
         public const string ToSelf = "Not sent: you can't send a message to your own handle.";

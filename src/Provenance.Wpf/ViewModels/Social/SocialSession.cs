@@ -21,6 +21,7 @@ internal sealed class SocialSession
     public DateTime PopErrorUntil { get; set; }
     public MailSendQueue Sends { get; }
     public ChatSync Sync { get; }
+    public StoredSend Stored { get; } = new();
     public HashSet<int> AckPending { get; } = new();
     public HashSet<int> Answered { get; } = new();
     public HashSet<int> Answering { get; } = new();

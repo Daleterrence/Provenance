@@ -685,6 +685,46 @@ static int message_store_delete_scan(BYTE *b, unsigned __int64 me, const delline
     }
     return gone;
 }
+static BYTE *mail_send_alloc(int need);
+static BYTE *message_store_unsent(BYTE *b, char *line, char *name)
+{
+    unsigned __int64 me = pc_my_id(b);
+    storefile *v = NULL;
+    delline d;
+    BYTE *msg = NULL;
+    char sk[17];
+    int n, i;
+    if (!g_store_open || !me || g_home < 0 || !g_viewer[0] || !pc_has(b, SV_MAIL_DECODE_HEADER) ||
+        !message_store_del_line(&line, &d) || !d.sent)
+        return NULL;
+    n = message_store_list(b, g_home, 3, me, 1, &v);
+    for (i = 0; i < n && !msg; i++) {
+        const BYTE *h = v[i].hdr;
+        DWORD len = MAIL(h)->len;
+        if (MAIL(h)->time != d.time || MAIL(h)->seq != d.seq || !MAIL(h)->r40 || !len || len > STORE_BODY_MAX) continue;
+        peers_key(b, MAIL(h)->to_lo, MAIL(h)->to_hi, MAIL(h)->to_slot, sk);
+        if (lstrcmpiA(sk, d.key) || !(msg = mail_send_alloc((int)len))) continue;
+        v[i].alt_home = -1;
+        if (((ULONG_PTR)msg & 7) || message_store_body(&v[i], (char *)msg + MAIL_BUILT_SIZE, (int)len) != (int)len) {
+            HeapFree(GetProcessHeap(), 0, msg);
+            msg = NULL;
+            continue;
+        }
+        memcpy(msg, h, MAIL_KEY_SIZE);
+        MAIL(msg)->flags &= ~0x4000;
+        lstrcpyA(name, v[i].name);
+    }
+    if (v) HeapFree(GetProcessHeap(), 0, v);
+    return msg;
+}
+static void message_store_unsent_gone(const char *name)
+{
+    char dir[MAX_PATH + 160];
+    if (!g_store_open || g_home < 0 || !g_viewer[0]) return;
+    message_store_dir(dir, g_home, 3);
+    if (message_store_plain_path(dir) && message_store_delete_file(dir, name)) message_store_file_gone(name);
+    else base_log("store: a sent message's s\\b file wouldn't delete\r\n");
+}
 static void message_store_delete_request(BYTE *b)
 {
     char *buf, *p;

@@ -179,7 +179,7 @@ public sealed partial class SocialMessages : ObservableObject
         DateTime? day = null;
         foreach (var line in chat.With(f.Name, f.Key))
         {
-            var e = line.Outgoing ? line
+            var e = line.Outgoing ? _social.Login.Stored.Shown(line)
                   : line with { Subject = _social.Viewer.Filtered(line.Subject), Text = _social.Viewer.Filtered(line.Text) };
             var d = e.When.Date;
             next.Add(d == day ? e : e with { DayBreak = DayLabel(d) });
@@ -215,6 +215,19 @@ public sealed partial class SocialMessages : ObservableObject
     public void RemoveFailedLine(ChatEntry e)
     {
         if (e.Failed && _social.Chat is { } chat && chat.RemoveFailed(e.Key)) Refresh();
+    }
+
+    public void SendStored(ChatEntry e)
+    {
+        if (_social.GameRunning || _social.SendBlockedNote is not null || _social.Session.Pid is not { } pid) return;
+        if (_social.Login.Stored.Start(e, pid, _social.Now)) Refresh();
+    }
+
+    public void DeleteStored(ChatEntry e)
+    {
+        if (_social.GameRunning || !e.CanSendStored || _social.Chat?.Entries.FirstOrDefault(x => x.Key == e.Key) is not { } line) return;
+        _social.Login.Stored.Forget(e.Key);
+        DeleteLine(line);
     }
 
     public void DeleteLine(ChatEntry e)
@@ -261,6 +274,7 @@ public sealed partial class SocialMessages : ObservableObject
     public void SettleSends(SessionEnd end)
     {
         Sends.Settle(_social.Chat, end != SessionEnd.Dropped, end == SessionEnd.Play ? "failed:game" : "failed:session");
+        if (_social.Login.Stored.Stop(_social.Session.Pid)) _social.RefreshConversations();
         if (end == SessionEnd.Play) Sends.Reopen();
         _social.SaveChat();
         _social.RefreshConversations();

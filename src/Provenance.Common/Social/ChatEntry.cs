@@ -31,8 +31,17 @@ public sealed record ChatEntry(string Key, string Peer, bool Outgoing, string Su
     public bool Failed => Outgoing && State.StartsWith("failed", StringComparison.Ordinal);
 
     [JsonIgnore]
+    public bool Unsent => Outgoing && State.StartsWith("unsent", StringComparison.Ordinal);
+
+    [JsonIgnore]
+    public bool CanSendStored => Outgoing && (State == "unsent" || State.StartsWith("unsent:failed", StringComparison.Ordinal));
+
+    [JsonIgnore]
     public string StateText => State switch
     {
+        "unsent:sending" => "Sending...",
+        var s when s.StartsWith("unsent:failed", StringComparison.Ordinal) => (this with { State = s[7..] }).StateText,
+        "failed:no such message" => HookFailures.Messages.StoredGone,
         "sending" or "queued" => "Sending...",
         "sent" => "Delivered to PlayOnline",
         "failed:timeout" => HookFailures.Messages.NoAnswer,
