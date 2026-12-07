@@ -35,7 +35,7 @@ public sealed partial class GroupChatViewModel : ObservableObject
     private readonly HookJobWatch _join = new();
     private long _seenSeq;
     private string? _sentLine;
-    private string? _quietlyEnded, _goneQuietly;
+    private string? _quietlyEnded;
     // a chat that's ended or been switched away from: its last lines can still land in the hook's file after that
     private string? _tailGroup;
     private long _tailSeen;
@@ -105,7 +105,7 @@ public sealed partial class GroupChatViewModel : ObservableObject
         Lines.Clear();
         GroupId = GroupName = MyHandle = "";
         _tailGroup = null;
-        _quietlyEnded = _goneQuietly = null;
+        _quietlyEnded = null;
     }
 
     private void ClearUnread()
@@ -133,7 +133,7 @@ public sealed partial class GroupChatViewModel : ObservableObject
         _log?.Flush();
         _seenSeq = seen;
         _join.Begin(token, HookLimits.GroupChatJoin, _social.Now);
-        _quietlyEnded = _goneQuietly = null;
+        _quietlyEnded = null;
         _gate.Reset();
         GroupId = group.Id;
         GroupName = group.Name;
@@ -230,18 +230,6 @@ public sealed partial class GroupChatViewModel : ObservableObject
         if (!Open || !SameGroup(groupId)) return false;
         Lines.Clear();
         End(message);
-        return true;
-    }
-
-    public bool LeaveFailed(string groupId, PolSocialSnapshot snap)
-    {
-        if (_quietlyEnded is { } q && string.Equals(q, groupId, StringComparison.OrdinalIgnoreCase))
-        {
-            _quietlyEnded = null;
-            return true;
-        }
-        if (!Open || !SameGroup(groupId) || snap.GroupChat is not { Job.State: "gone" } gc || gc.Job.Token != _join.Token) return false;
-        _goneQuietly = groupId;
         return true;
     }
 
@@ -385,12 +373,6 @@ public sealed partial class GroupChatViewModel : ObservableObject
                 if (_social.LeavingGroupId is { } leaving && SameGroup(leaving))
                 {
                     _quietlyEnded = GroupId;
-                    End(null);
-                    return;
-                }
-                if (_goneQuietly is { } g && SameGroup(g))
-                {
-                    _goneQuietly = null;
                     End(null);
                     return;
                 }

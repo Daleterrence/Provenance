@@ -229,7 +229,6 @@ public sealed partial class GroupsViewModel : ObservableObject
                    bySend: true, invite: invite);
     }
 
-    internal const string ChatClosedNote = "The group chat was closed, but you're still in the group.";
 
     internal void Apply(PolSocialSnapshot snap)
     {
@@ -287,7 +286,6 @@ public sealed partial class GroupsViewModel : ObservableObject
             var s when SocialRequests.PolLine(s) is { } line => line,
             var s => HookFailures.ChangeRejected(SocialRequests.FailReason(s)),
         });
-        if (left != null && _social.GroupChat.LeaveFailed(left, snap)) _social.EditNote.Fail(_social.EditNote.Text + " " + ChatClosedNote);
     }
 
     public void ShowLimit() => _social.Dialogs.Info("Friend groups", LimitText);

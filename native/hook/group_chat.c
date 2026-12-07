@@ -325,20 +325,12 @@ static void group_chat_end(BYTE *b, const char *state, int reset)
     group_chat_end_by(b, state, reset, GetTickCount64() + 3000);
 }
 
-static void group_chat_group_going(BYTE *b, DWORD lo, DWORD hi)
+/* polcore force-leaves the chat itself on a leave's yes, not on a disband's */
+static void group_chat_group_gone(BYTE *b, DWORD lo, DWORD hi, int disband)
 {
-    ULONGLONG until = GetTickCount64() + 3000;
     if (!group_chat_open() || g_gc_lo != lo || g_gc_hi != hi) return;
-    while (chat_room_cmd_busy() && GetTickCount64() < until) {
-        pc_pump_once(b);
-        chat_room_in_room_pump(b, 0);
-        Sleep(16);
-    }
-    if (chat_room_cmd_busy()) {
-        base_log("groupchat: the room's still waiting on its answer, so the PART can't go first\r\n");
-        group_chat_force_leave(b);
-        group_chat_out("gone");
-    } else group_chat_end_by(b, "gone", 0, until);
+    if (disband || group_chat_joined(b)) group_chat_force_leave(b);
+    group_chat_out("gone");
 }
 static void group_chat_signed_out(void)
 {

@@ -1,4 +1,4 @@
-static void group_chat_group_going(BYTE *b, DWORD lo, DWORD hi);
+static void group_chat_group_gone(BYTE *b, DWORD lo, DWORD hi, int disband);
 
 #pragma pack(push, 1)
 typedef struct grp_hdr {
@@ -52,6 +52,7 @@ static int groups_has_member(BYTE *b, DWORD lo, DWORD hi, int slot)
 
 enum { GRP_CREATE, GRP_DISBAND, GRP_CLASS, GRP_COMMENT };
 static DWORD g_grp_new[2];
+static struct { int on, disband; DWORD lo, hi; } g_grp_going;
 
 #define group_fail(why) requests_refuse(g_s.grp_state, sizeof g_s.grp_state, "groups: refused - %s\r\n", why)
 static int groups_hex8(const char *x, DWORD *v)
@@ -71,6 +72,13 @@ static void groups_start(int t, int poll, const char *what)
     g_s.grp_poll = poll;
     lstrcpyA(g_s.grp_state, "saving");
     g_snap_dirty = 1;
+}
+static void groups_going(DWORD lo, DWORD hi, int disband)
+{
+    g_grp_going.on = g_s.grp_job >= 0;
+    g_grp_going.disband = disband;
+    g_grp_going.lo = lo;
+    g_grp_going.hi = hi;
 }
 static void groups_send(BYTE *b, int kind, DWORD toLo, DWORD toHi, int toSlot, int fromSlot,
                        const char *subj, const char *text, const BYTE att[0x20], const char *tok)
@@ -158,13 +166,13 @@ static void groups_request(BYTE *b)
     if (!haveGroup) { group_fail("failed:no such group"); return; }
     if (lstrcmpA(op, "disband") == 0) {
         if (myClass != 5) { group_fail("failed:not master"); return; }
-        group_chat_group_going(b, lo, hi);
         groups_start(pc_group_disband(b, lo, hi), GRP_DISBAND, "disband");
+        groups_going(lo, hi, 1);
     } else if (lstrcmpA(op, "leave") == 0) {
         if (myClass == 5) { group_fail("failed:master cannot leave"); return; }
         if (myClass < 3) { group_fail("failed:not a member"); return; }
-        group_chat_group_going(b, lo, hi);
         groups_start(pc_group_set_class(b, lo, hi, gh.myIndex, 1), GRP_CLASS, "leave");
+        groups_going(lo, hi, 0);
     } else if (lstrcmpA(op, "class") == 0) {
         if (!requests_parse_num(a, 2, &idx) || idx > 63 || !requests_parse_num(bb, 1, &cls)) {
             group_fail("failed:bad request"); return;
@@ -216,6 +224,14 @@ static void groups_request(BYTE *b)
         group_fail("failed:bad request");
     }
 }
+static void groups_job_end(BYTE *b, int r)
+{
+    if (r == 1 && g_grp_going.on) group_chat_group_gone(b, g_grp_going.lo, g_grp_going.hi, g_grp_going.disband);
+    g_grp_going.on = 0;
+    if (r == 1) lstrcpyA(g_s.grp_state, "saved"); else lstrcpyA(g_s.grp_state, requests_failed(r));
+    base_log("groups: job done -> %d\r\n", r);
+    g_snap_dirty = 1;
+}
 static void groups_pump(BYTE *b, int ctl)
 {
     if (g_s.grp_job < 0) {
@@ -231,7 +247,5 @@ static void groups_pump(BYTE *b, int ctl)
     }
     if (r == 0) return;
     g_s.grp_job = -1;
-    if (r == 1) lstrcpyA(g_s.grp_state, "saved"); else lstrcpyA(g_s.grp_state, requests_failed(r));
-    base_log("groups: job done -> %d\r\n", r);
-    g_snap_dirty = 1;
+    groups_job_end(b, r);
 }
