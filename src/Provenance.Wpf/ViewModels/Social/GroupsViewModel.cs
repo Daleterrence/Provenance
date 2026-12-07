@@ -324,7 +324,7 @@ public sealed partial class GroupsViewModel : ObservableObject
         menu.Add(new("Edit my group comment...", can, () =>
         {
             var mine = g.Members.FirstOrDefault(m => m.Me)?.Written ?? "";
-            var text = _social.Dialogs.Ask("Group comment", $"Your comment in \"{g.Name}\" (up to 49 characters).", mine,
+            var text = _social.Dialogs.Ask("Group comment", $"Your comment in \"{g.Name}\" (up to 50 characters).", mine,
                                     maxLength: PolLimits.Comment, allowEmpty: true, validate: t => PolCharacters.All(t) ? null : PolCharacters.CantSend);
             if (text != null && text != mine) SetComment(g, text);
         }));

@@ -34,8 +34,8 @@ static int friends_comment_text(const char *s, WCHAR *out)
     static WCHAR wide[0x400];
     int i;
     if (MultiByteToWideChar(CP_UTF8, 0, s, -1, wide, 0x400) <= 0) return 0;
-    for (i = 0; i < 0x31 && wide[i]; i++) out[i] = wide[i] < 0x20 ? L' ' : wide[i];
-    if (i == 0x31 && out[i - 1] >= 0xd800 && out[i - 1] < 0xdc00) out[i - 1] = 0;
+    for (i = 0; i < 0x32 && wide[i]; i++) out[i] = wide[i] < 0x20 ? L' ' : wide[i];
+    if (i == 0x32 && out[i - 1] >= 0xd800 && out[i - 1] < 0xdc00) out[i - 1] = 0;
     return 1;
 }
 static void friends_edit_request(BYTE *b)
