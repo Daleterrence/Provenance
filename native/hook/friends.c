@@ -1,5 +1,6 @@
 
 static int g_edit_kind;   /* 1 list upload, 2 comment, 3 upload that became a reload */
+static int g_edit_then_fail;
 static WCHAR g_comment_want[0x33];
 
 #define edit_fail(why) requests_refuse(g_s.edit_state, sizeof g_s.edit_state, "friends: edit refused - %s\r\n", why)
@@ -43,6 +44,7 @@ static void friends_edit_request(BYTE *b)
     int row, r;
     pol_friend_copy fr;
     if (g_s.answer_kind) return;
+    g_edit_then_fail = 0;
     if (requests_take(REQ_FRIEND, buf, sizeof buf) < 0) {
         if (requests_take(REQ_COMMENT, buf, sizeof buf) < 0) return;
         p = buf;
@@ -92,10 +94,13 @@ static void friends_edit_request(BYTE *b)
     } else if (lstrcmpA(op, "ignore") == 0) {
         if (peers_is_me(b, fr.f.id_lo, fr.f.id_hi)) { edit_fail("failed:self"); return; }
         memcpy(nm, fr.f.name, 15); nm[15] = 0;
+        r = pc_friend_delete(b, row);
+        base_log("friends: delete row %d before ignore -> %d\r\n", row, r);
+        if (r < 0) { lstrcpyA(g_s.edit_state, requests_failed(r)); g_snap_dirty = 1; return; }
         r = pc_ignore_add(b, -1, arg[0] == '1' ? 1u : 0u, fr.f.id_lo, fr.f.id_hi,
                                (unsigned)pc_friend_slot(&fr.f), nm);
         base_log("friends: ignore row %d (%s) -> %d\r\n", row, arg[0] == '1' ? "every handle" : "this handle", r);
-        if (r < 0) { lstrcpyA(g_s.edit_state, requests_failed(r)); g_snap_dirty = 1; return; }
+        if (r < 0) g_edit_then_fail = r;
     } else {
         edit_fail("failed:bad request");
         return;
@@ -175,8 +180,10 @@ static void friends_edit_pump(BYTE *b, int ctl)
     if (upload) friends_slots_show(b);
     if (r == 0) return;
     g_s.edit_job = -1;
-    if (r == 1) lstrcpyA(g_s.edit_state, g_edit_kind == 3 ? "failed:reloaded" : "saved");
+    if (r == 1 && g_edit_then_fail) lstrcpyA(g_s.edit_state, requests_failed(g_edit_then_fail));
+    else if (r == 1) lstrcpyA(g_s.edit_state, g_edit_kind == 3 ? "failed:reloaded" : "saved");
     else lstrcpyA(g_s.edit_state, requests_failed(r));
+    g_edit_then_fail = 0;
     base_log("friends: %s done -> %d\r\n", g_edit_kind == 2 ? "my comment" : "list upload", r);
     g_snap_dirty = 1;
 }

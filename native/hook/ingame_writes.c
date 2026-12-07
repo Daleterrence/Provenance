@@ -379,7 +379,8 @@ static int iw_friend(BYTE *b, char *buf)
     } else {
         memcpy(nm, fr.f.name, 15);
         nm[15] = 0;
-        r = pc_ignore_add(b, -1, arg[0] == '1' ? 1u : 0u, fr.f.id_lo, fr.f.id_hi, (unsigned)pc_friend_slot(&fr.f), nm);
+        r = pc_friend_delete(b, row);
+        if (r >= 0) r = pc_ignore_add(b, -1, arg[0] == '1' ? 1u : 0u, fr.f.id_lo, fr.f.id_hi, (unsigned)pc_friend_slot(&fr.f), nm);
     }
     g_iw_step = "";
     base_log("ingame: %s row %d -> %d\r\n", op, row, r);
@@ -494,6 +495,8 @@ static int iw_answer(BYTE *b, char *buf)
     nm[15] = 0;
     iw_answer_result(tok, "saving");
     g_iw_step = "ignore";
+    r = peers_find_friend_row(b, MAIL(m->hdr)->from_lo, MAIL(m->hdr)->from_hi, MAIL(m->hdr)->from_slot);
+    if (r >= 0) base_log("ingame: delete row %d before ignore -> %d\r\n", r, pc_friend_delete(b, r));
     r = pc_ignore_add(b, -1, 0u, MAIL(m->hdr)->from_lo, MAIL(m->hdr)->from_hi, MAIL(m->hdr)->from_slot, nm);
     g_iw_step = "";
     base_log("ingame: ignore requester mid %d -> AddBlock %d\r\n", mid, r);

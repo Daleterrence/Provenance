@@ -432,6 +432,8 @@ static void mail_send_answer_request(BYTE *b)
         if (r < 0) { mail_send_answer_fail(requests_failed(r)); return; }
         g_s.answer_kind = 9;
     } else if (lstrcmpA(op, "ignore") == 0) {
+        i = peers_find_friend_row(b, MAIL(m->hdr)->from_lo, MAIL(m->hdr)->from_hi, MAIL(m->hdr)->from_slot);
+        if (i >= 0) base_log("friends: delete row %d before ignore -> %d\r\n", i, pc_friend_delete(b, i));
         r = pc_ignore_add(b, -1, 0u, MAIL(m->hdr)->from_lo, MAIL(m->hdr)->from_hi, MAIL(m->hdr)->from_slot, nm);
         base_log("friends: ignore requester mid %d -> AddBlock %d\r\n", mid, r);
         if (r == ALREADY_LISTED) { mail_send_answer_fail("failed:already ignored"); return; }
