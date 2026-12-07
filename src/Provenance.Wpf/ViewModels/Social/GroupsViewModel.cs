@@ -154,8 +154,9 @@ public sealed partial class GroupsViewModel : ObservableObject
         _social.WriteOrFail(false);
     }
 
-    public bool CanCreate => Items.Count(x => !x.IsInvited) < PolLimits.MaxGroups;
-    public string LimitText => HookFailures.Groups.TooManyGroups;
+    public bool CanCreate => Items.Count < PolLimits.MaxGroups;
+    public string LimitText => ViewerLine(0x3e9a, "Unable to create new Group. You already belong to %d friend groups.")
+        .Replace("%d", PolLimits.MaxGroups.ToString(CultureInfo.InvariantCulture));
 
     public void Create(string name)
     {
@@ -164,13 +165,15 @@ public sealed partial class GroupsViewModel : ObservableObject
             _social.EditNote.Fail(LimitText);
             return;
         }
-        BeginGroup((pid, token) => SocialRequests.CreateGroup(pid, token, name.Trim()), $"Group \"{name.Trim()}\" created.");
+        BeginGroup((pid, token) => SocialRequests.CreateGroup(pid, token, name.Trim()),
+                   ViewerLine(0x3e98, "The group \"%s\" has been created.", name.Trim()));
     }
 
     public void Disband(GroupItem g)
     {
         if (g.IsMaster)
-            BeginGroup((pid, token) => SocialRequests.DisbandGroup(pid, token, g.Id), $"Group \"{g.Name}\" disbanded.", leaving: g.Id);
+            BeginGroup((pid, token) => SocialRequests.DisbandGroup(pid, token, g.Id),
+                       ViewerLine(0x3e9e, "The group \"%s\" has been disbanded.", g.Name), leaving: g.Id);
     }
 
     public void Leave(GroupItem g)
@@ -192,8 +195,13 @@ public sealed partial class GroupsViewModel : ObservableObject
     public void SetMemberRole(GroupItem g, GroupMemberItem m, GroupRole role)
     {
         if (CanSetRole(g, m, role))
-            BeginGroup((pid, token) => SocialRequests.SetMemberRole(pid, token, g.Id, m.Index, role, m.Key),
-                       role == GroupRole.Remove ? $"{m.Name} was removed from the group." : "The group was changed.");
+            BeginGroup((pid, token) => SocialRequests.SetMemberRole(pid, token, g.Id, m.Index, role, m.Key), role switch
+            {
+                GroupRole.Remove => ViewerLine(0x3ea8, "%s has been removed from the group.", m.Name),
+                GroupRole.Member => ViewerLine(0x3ea5, "%s has been relieved as group sub-master.", m.Name),
+                _ => ViewerLine(0x3ea1, "%s has been assigned %s.", m.Name,
+                                role == GroupRole.Master ? ViewerLine(0x3e8b, "Group Master") : ViewerLine(0x3e8c, "Group Sub-master")),
+            });
     }
 
     public void SetComment(GroupItem g, string text)
