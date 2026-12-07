@@ -439,6 +439,10 @@ static void mail_send_answer_request(BYTE *b)
         if (r == ALREADY_LISTED) { mail_send_answer_fail("failed:already ignored"); return; }
         if (r < 0) { mail_send_answer_fail(requests_failed(r)); return; }
         g_s.answer_kind = 10;
+        lstrcpynA(g_s.edit_token, tok, sizeof g_s.edit_token);
+        mail_send_answer_send(b);
+        friends_upload_start(b);
+        return;
     } else {
         mail_send_answer_fail("failed:bad request");
         return;
