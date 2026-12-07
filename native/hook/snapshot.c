@@ -58,7 +58,7 @@ static void snapshot_friends(BYTE *b, jw *w, const pol_friend *rows, const pol_f
     char sk[17];
     jw_arr(w, "friends");
     for (int i = 0; i < 200; i++) {
-        const pol_friend *a = rows + i;
+        const pol_friend *a = rows == pc_friend_row(b, 0) ? friends_shown(b, i) : rows + i;
         const pol_friend_extra *bn = extras + i;
         WCHAR fw[0x33] = {0};
         char combuf[0x33 * 3 + 1] = {0};

@@ -103,7 +103,23 @@ static void friends_edit_request(BYTE *b)
     g_snap_dirty = 1;
     friends_upload_start(b);
 }
-static struct { DWORD hid_lo, hid_hi; pol_game games[8]; } g_slots_kept[200];
+typedef struct { int on; DWORD hid_lo, hid_hi, stamp_lo, stamp_hi; pol_game games[8]; } kept_slots;
+static kept_slots g_slots_kept[200], g_slots_shown[200];
+static const pol_friend *friends_shown(BYTE *b, int i)
+{
+    static pol_friend row;
+    const pol_friend *f = pc_friend_row(b, i);
+    kept_slots *k = &g_slots_shown[i];
+    if (!k->on) return f;
+    if (!pc_friend_valid(f) || f->hid_lo != k->hid_lo || f->hid_hi != k->hid_hi || f->stamp_lo != k->stamp_lo ||
+        f->stamp_hi != k->stamp_hi) {
+        k->on = 0;
+        return f;
+    }
+    row = *f;
+    memcpy(row.games, k->games, sizeof row.games);
+    return &row;
+}
 static void friends_slots_keep(BYTE *b)
 {
     for (int i = 0; i < 200; i++) {
@@ -114,22 +130,36 @@ static void friends_slots_keep(BYTE *b)
     }
 }
 /* the upload's answer writes the list's game slots over rows presence has filled in, which polcore's own list load
-   never does. So a row that's still the same handle gets back what it had */
-static void friends_slots_put_back(BYTE *b)
+   never does. The viewer leaves them, so only what's shown keeps the game till the next presence notice */
+static void friends_slots_show(BYTE *b)
 {
     int n = 0;
     for (int i = 0; i < 200; i++) {
         pol_friend *f = pc_friend_row(b, i);
+        kept_slots *k = &g_slots_shown[i];
         if (!pc_friend_valid(f) || !(g_slots_kept[i].hid_lo & 1)) continue;
         if (pc_friend_hid(f) != hid_of(g_slots_kept[i].hid_lo, g_slots_kept[i].hid_hi)) continue;
         if (!(f->stamp_lo | f->stamp_hi) && !(f->flags & 0x10000)) continue;
         if (!memcmp(f->games, g_slots_kept[i].games, sizeof f->games)) continue;
-        memcpy(f->games, g_slots_kept[i].games, sizeof f->games);
+        *k = g_slots_kept[i];
+        k->on = 1;
+        k->hid_lo = f->hid_lo;
+        k->hid_hi = f->hid_hi;
+        k->stamp_lo = f->stamp_lo;
+        k->stamp_hi = f->stamp_hi;
         n++;
     }
     if (!n) return;
     base_log("friends: %d row(s) kept their game slots after the upload\r\n", n);
     g_snap_dirty = 1;
+}
+static const pol_game *friends_games_shown(int i, const pol_friend *f)
+{
+    const kept_slots *k = i >= 0 && i < 200 ? &g_slots_shown[i] : NULL;
+    if (!k || !k->on || f->hid_lo != k->hid_lo || f->hid_hi != k->hid_hi || f->stamp_lo != k->stamp_lo ||
+        f->stamp_hi != k->stamp_hi)
+        return f->games;
+    return k->games;
 }
 static void friends_edit_pump(BYTE *b, int ctl)
 {
@@ -142,7 +172,7 @@ static void friends_edit_pump(BYTE *b, int ctl)
     int upload = g_edit_kind == 1, r;
     if (upload) friends_slots_keep(b);
     r = g_edit_kind == 2 ? pc_comment_save_check(b, g_s.edit_job) : pc_friends_save_check(b, g_s.edit_job);
-    if (upload) friends_slots_put_back(b);
+    if (upload) friends_slots_show(b);
     if (r == 0) return;
     g_s.edit_job = -1;
     if (r == 1) lstrcpyA(g_s.edit_state, g_edit_kind == 3 ? "failed:reloaded" : "saved");

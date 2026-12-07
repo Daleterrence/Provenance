@@ -332,7 +332,7 @@ static void profiles_profile_build(BYTE *b)
             src = h->games;
             from = "z_phead";
         } else if (peers_get_friend(b, g_prof_row, &fr) && pc_friend_hid(&fr.f) == g_prof_hid) {
-            src = fr.f.games;
+            src = friends_games_shown(g_prof_row, &fr.f);
             from = "the friend row";
         }
         profiles_slots_keep(g_prof_hid, src);
@@ -569,7 +569,7 @@ static void profiles_ffxiprofile_request(BYTE *b)
     if (lstrcmpA(k, key) != 0) { profiles_ffxiprofile_done("failed:friend list changed"); return; }
     if (fr.f.flags & FRIEND_PENDING) { profiles_ffxiprofile_done("failed:pending"); return; }
     slot = profiles_slots_for(pc_friend_hid(&fr.f));
-    slot = (slot ? slot : fr.f.games) + n;
+    slot = (slot ? slot : friends_games_shown(row, &fr.f)) + n;
     if (!(slot->flags & 1) || slot->title != 1) { profiles_ffxiprofile_done("failed:no character"); return; }
     g_fp_ctsid = slot->ctsid;
     g_fp_lo = slot->ctid_lo;
