@@ -21,6 +21,7 @@ public sealed record FriendItem(string Name, string Playing, string Comment, str
     public int RequestMid { get; init; }
     public int ToSlot { get; init; } = -1;
     public bool IsGroupInvite { get; init; }
+    public string Group { get; init; } = "";
     public bool IsMe { get; init; }
     public bool SenderIgnored { get; init; }
     public bool IsRequest => RequestMid > 0 && !IsGroupInvite;

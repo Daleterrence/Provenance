@@ -24,8 +24,8 @@ static void message_store_msg_json(BYTE *b, jw *w, const BYTE *e, int mid, const
     if (read >= 0) jw_bool(w, "read", read);
     if (ignored >= 0) jw_bool(w, "ignored", ignored);
     if (shown) jw_bool(w, "shownInGame", 1);
-    /* removed from a group (0x12) or it was disbanded (0x13): the name's in the type-10 attachment, the text's empty */
-    if (att && (kind == 0x12 || kind == 0x13)) jw_sjis(w, "group", b, att + 8, 0x14, 71);
+    /* group invitations and answers (0xe-0x10), removals (0x12) and disbands (0x13) have the name in the type-10 attachment */
+    if (att && ((kind >= 0xe && kind <= 0x10) || kind == 0x12 || kind == 0x13)) jw_sjis(w, "group", b, att + 8, 0x14, 71);
     jw_text(w, "subject", subj);
     jw_text(w, "text", text);
     jw_end(w);

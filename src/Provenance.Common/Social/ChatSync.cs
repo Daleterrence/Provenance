@@ -81,7 +81,7 @@ public sealed class ChatSync(MailSendQueue sends)
                 {
                     changed = true;
                     news.Add(new(ChatNewsKind.Notice, who,
-                        SaysWho(m.Kind) ? $"{friend ?? filtered(m.From)} {char.ToLowerInvariant(line[0])}{line[1..]}" : line,
+                        SaysWho(m) ? $"{friend ?? filtered(m.From)} {char.ToLowerInvariant(line[0])}{line[1..]}" : line,
                         InGame: m.ShownInGame));
                 }
                 if (m.Mid > 0 && _acked.Add(m.Mid)) saved.Add(m.Mid);
@@ -189,7 +189,9 @@ public sealed class ChatSync(MailSendQueue sends)
         m.IsChat && Mine(snap, m) &&
         ((m.ToMe && m.ToKey.Length > 0 && m.ToKey == m.FromKey) || chat.SentAt(m.Time, m.Seq, m.FromSlot));
 
-    private static bool SaysWho(int kind) => kind is not (PolMessage.KindGroupRemoved or PolMessage.KindGroupDisbanded);
+    private static bool SaysWho(PolMessage m) =>
+        m.Kind is not (PolMessage.KindGroupRemoved or PolMessage.KindGroupDisbanded) &&
+        !(m.Kind is PolMessage.KindGroupAccepted or PolMessage.KindGroupDeclined && m.Group.Length > 0);
 
     public static bool MergeGameSent(ChatStore chat, PolSocialSnapshot snap, IEnumerable<PolSentLine> lines)
     {

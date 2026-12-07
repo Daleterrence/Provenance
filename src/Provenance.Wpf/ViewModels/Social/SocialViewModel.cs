@@ -619,6 +619,8 @@ public partial class SocialViewModel : ObservableObject, ISocialSession
     {
         PolMessage.KindFriendAccepted => "Accepted your friend request.",
         PolMessage.KindFriendDeclined => "Declined your friend request.",
+        PolMessage.KindGroupAccepted when m.Group.Length > 0 => GroupAnswer(m, 0x46d7, "%s has agreed to join\r\nthe group \"%s.\""),
+        PolMessage.KindGroupDeclined when m.Group.Length > 0 => GroupAnswer(m, 0x46d9, "%s has declined to join\r\nthe group \"%s.\""),
         PolMessage.KindGroupAccepted => "Accepted your group invitation.",
         PolMessage.KindGroupDeclined => "Declined your group invitation.",
         PolMessage.KindGroupRemoved => m.Group.Length == 0 ? "You have been removed from a friend group."
@@ -627,6 +629,9 @@ public partial class SocialViewModel : ObservableObject, ISocialSession
             : TextBits.OneLine(_viewer.Text(0x46db, "The group \"%s\" has been disbanded.")).Replace("%s", m.Group),
         _ => null,
     };
+
+    private string GroupAnswer(PolMessage m, int id, string fallback) =>
+        TextBits.Fill(TextBits.OneLine(_viewer.Text(id, fallback)), _viewer.Filtered(m.From), m.Group);
 
     private void NoticeComingOnline(PolSocialSnapshot snap)
     {
@@ -911,7 +916,7 @@ public partial class SocialViewModel : ObservableObject, ISocialSession
             if (m.Kind == PolMessage.KindGroupInvite)
                 items.Add(new FriendItem(m.From, "", m.Text.Length > 0 ? _viewer.Filtered(m.Text) : "Group invitation", "", false, -1,
                                          _avatars.NoProfilePicture, 0, FriendSection.GroupInvitations)
-                          { Key = m.FromKey, RequestMid = m.Mid, ToSlot = m.ToSlot, IsGroupInvite = true, ShownAs = ShownName(m.From) });
+                          { Key = m.FromKey, RequestMid = m.Mid, ToSlot = m.ToSlot, IsGroupInvite = true, ShownAs = ShownName(m.From), Group = m.Group });
             else if (m.Kind == PolMessage.KindFriendRequest)
                 items.Add(new FriendItem(m.From, "", "Wants to be your friend", "", false, -1,
                                          _avatars.NoProfilePicture, 0, FriendSection.FriendRequests)

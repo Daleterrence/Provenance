@@ -15,4 +15,18 @@ internal static class TextBits
     }
 
     internal static string OneLine(string s) => s.Replace("\r\n", " ").Replace('\n', ' ');
+
+    internal static string Fill(string line, params string[] fill)
+    {
+        int from = 0;
+        foreach (var f in fill)
+        {
+            int s = line.IndexOf("%s", from, StringComparison.Ordinal), d = line.IndexOf("%d", from, StringComparison.Ordinal);
+            int at = s < 0 ? d : d < 0 ? s : Math.Min(s, d);
+            if (at < 0) break;
+            line = line[..at] + f + line[(at + 2)..];
+            from = at + f.Length;
+        }
+        return line;
+    }
 }

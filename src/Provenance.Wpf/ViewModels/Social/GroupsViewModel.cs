@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -56,6 +57,7 @@ public sealed partial class GroupsViewModel : ObservableObject
         public bool BySend;
         public FriendItem? InviteFor;
         public bool InviteAccepted;
+        public Func<int, string?>? Refused;
         public readonly HashSet<string> Expanded = [];
     }
 
@@ -135,7 +137,7 @@ public sealed partial class GroupsViewModel : ObservableObject
         a.Members.SequenceEqual(b.Members);
 
     private void BeginGroup(Func<int, string, bool> write, string doneText, bool bySend = false, string? leaving = null,
-                            FriendItem? invite = null)
+                            FriendItem? invite = null, Func<int, string?>? refused = null)
     {
         if (!_social.BeginEdit(out var pid, out var token, followSend: true, group: true)) return;
         _login.Group.Begin(token, HookLimits.Group, _social.Now);
@@ -143,6 +145,7 @@ public sealed partial class GroupsViewModel : ObservableObject
         _login.BySend = bySend;
         _login.Leaving = leaving;
         _login.InviteFor = invite;
+        _login.Refused = refused;
         if (invite != null) _social.AnswerStarted(invite.RequestMid);
         if (write(pid, token)) return;
         _login.Group.Forget();
@@ -215,7 +218,14 @@ public sealed partial class GroupsViewModel : ObservableObject
         var text = _social.Viewer.Text(0x46d5, "Would you like to join the group \"%s\"?").Replace("%s", g.Name);
         var subject = _social.Viewer.Text(0x46d4, "Would you like to join a friend group?");
         BeginGroup((pid, token) => SocialRequests.InviteToGroup(pid, token, g.Id, f.Row, subject, text, f.Key),
-                   $"Invitation to \"{g.Name}\" sent to {f.Name}.", bySend: true);
+                   $"Invitation to \"{g.Name}\" sent to {f.Name}.", bySend: true, refused: code => code switch
+                   {
+                       5320 => ViewerLine(0x3eb3, "You cannot invite additional members into the group \"%s.\" This group already has %d members.", g.Name,
+                           PolLimits.MaxGroupMembers.ToString(CultureInfo.InvariantCulture)),
+                       5317 => ViewerLine(0x3eb1, "Unable to invite this PlayOnline member."),
+                       5315 => ViewerLine(0x3eb4, "Unable to invite %s. This PlayOnline member already belongs to 4 groups.", f.Name),
+                       _ => null,
+                   });
     }
 
     public void AnswerInvite(FriendItem invite, bool accept)
@@ -226,9 +236,16 @@ public sealed partial class GroupsViewModel : ObservableObject
         _login.InviteAccepted = accept;
         BeginGroup((pid, token) => SocialRequests.AnswerGroupInvite(pid, token, accept, invite.RequestMid, subject),
                    accept ? "You accepted the group invitation." : "You declined the group invitation.",
-                   bySend: true, invite: invite);
+                   bySend: true, invite: invite, refused: code => !accept || invite.Group.Length == 0 ? null : code switch
+                   {
+                       5319 => ViewerLine(0x3eb6, "Unable to join the group \"%s.\" You have either left this group or have been removed.", invite.Group),
+                       5318 => ViewerLine(0x3eb5, "Unable to join the group \"%s.\" This group has been disbanded.", invite.Group),
+                       _ => null,
+                   });
     }
 
+    private string ViewerLine(int id, string fallback, params string[] fill) =>
+        TextBits.Fill(TextBits.OneLine(_social.Viewer.Text(id, fallback)), fill);
 
     internal void Apply(PolSocialSnapshot snap)
     {
@@ -244,7 +261,9 @@ public sealed partial class GroupsViewModel : ObservableObject
         if (_login.Group.Settle(done ? "ok" : state, "ok", _social.Now) is not { } st) return;
         var invite = _login.InviteFor is { IsGroupInvite: true } inv ? inv : null;
         var left = _login.Leaving;
+        var refused = _login.Refused;
         _login.Leaving = null;
+        _login.Refused = null;
         _login.InviteFor = null;
         _social.EditBusy = false;
         if (invite != null && st is "ok" or "timeout") _social.Answered(invite.RequestMid, ack: st == "ok");
@@ -259,6 +278,12 @@ public sealed partial class GroupsViewModel : ObservableObject
         {
             if (left != null && _social.GroupChat.GroupLeft(left, _login.Done)) return;
             _social.EditNote.Show(_login.Done, TimeSpan.FromSeconds(12));
+            return;
+        }
+        if (refused != null && st.StartsWith("failed:-", StringComparison.Ordinal) &&
+            int.TryParse(st[8..], NumberStyles.None, CultureInfo.InvariantCulture, out var code) && refused(code) is { } viewerLine)
+        {
+            _social.EditNote.Fail($"{viewerLine} (POL-{code:0000})");
             return;
         }
         _social.EditNote.Fail(st switch

@@ -141,7 +141,8 @@ static int mail_send_failed(BYTE *b, int i, int r, ULONGLONG ms, int paced)
     char st[24];
     s->job = -1;
     if (r == NO_SLOT) return 0;
-    if (r == -0x14ca || r == -0x14cf) return mail_send_sent(b, i, ms);
+    if (r == -0x14ca || r == -0x14cf || (pc_mail_kind(s->msg) == 0x10 && (r == -0x14c6 || r == -0x14c7)))
+        return mail_send_sent(b, i, ms);
     if (paced && !s->tries) mail_send_paced(r, ms);
     if (r != -0x106 && !g_s.pace.stopped && mail_inbox_again(b, &s->tries, r)) {
         s->err = r;
