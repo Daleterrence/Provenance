@@ -12,7 +12,8 @@ static DWORD g_gc_lo, g_gc_hi, g_gc_seq, g_gc_written_seq;
 static char g_gc_tok[48], g_gc_state[24] = "", g_gc_stok[48], g_gc_sstate[24] = "", g_gc_cancel_tok[48];
 static ULONGLONG g_gc_t0, g_gc_sent_at, g_gc_written_at;
 static gc_line g_gc_line[GC_LINES];
-static int g_gc_line_n, g_gc_line_next;
+static int g_gc_line_n, g_gc_line_next, g_gc_slot = -1;
+static const char *g_gc_left_as = "left";
 static volatile LONG g_gc_echo;
 static WCHAR g_gc_out[GC_TEXT_MAX + 1];
 
@@ -35,6 +36,7 @@ static void group_chat_out(const char *state)
     g_gc_send = GS_NONE;
     g_gc_leave_want = 0;
     g_gc_st = GC_OUT;
+    g_gc_left_as = "left";
     group_chat_state(state);
 }
 static int group_chat_open(void) { return g_gc_st != GC_OUT; }
@@ -155,6 +157,7 @@ static void group_chat_join_request(BYTE *b)
     if (g_gc_lines_dirty) group_chat_write_lines();
     g_gc_lo = lo;
     g_gc_hi = hi;
+    g_gc_slot = slot;
     g_gc_my = gh.myIndex;
     g_gc_line_n = g_gc_line_next = 0;
     g_gc_t0 = GetTickCount64();
@@ -169,15 +172,15 @@ static void group_chat_leave(BYTE *b)
     g_gc_leave_want = 0;
     if (g_gc_st == GC_STARTING) {
         if (group_chat_joined(b)) group_chat_force_leave(b);
-        group_chat_out("left");
+        group_chat_out(g_gc_left_as);
         return;
     }
-    if (g_gc_st == GC_JOINING) { group_chat_force_leave(b); group_chat_out("left"); return; }
+    if (g_gc_st == GC_JOINING) { group_chat_force_leave(b); group_chat_out(g_gc_left_as); return; }
     if (g_gc_st != GC_IN) return;
     if (chat_room_cmd_busy()) { g_gc_leave_want = 1; return; }
     r = pc_gchat_leave(b);
     if (r == 0) { g_gc_leave_want = 1; return; }
-    if (r < 0) { group_chat_out("left"); return; }
+    if (r < 0) { group_chat_out(g_gc_left_as); return; }
     g_gc_st = GC_LEAVING;
     g_gc_t0 = GetTickCount64();
     group_chat_state("leaving");
@@ -274,11 +277,16 @@ static void group_chat_pump(BYTE *b, int ctl)
             group_chat_force_leave(b); group_chat_out("failed:busy");
         }
     } else if (g_gc_st == GC_LEAVING) {
-        if (pc_gchat_left_check(b) != 0) group_chat_out("left");
-        else if (GetTickCount64() - g_gc_t0 >= GC_GIVE_UP_MS) { group_chat_force_leave(b); group_chat_out("left"); }
+        if (pc_gchat_left_check(b) != 0) group_chat_out(g_gc_left_as);
+        else if (GetTickCount64() - g_gc_t0 >= GC_GIVE_UP_MS) { group_chat_force_leave(b); group_chat_out(g_gc_left_as); }
     } else if (g_gc_st == GC_IN) {
         int still;
         if (!group_chat_link(b)) { group_chat_out("lost"); return; }
+        if (g_gc_slot >= 0 && pc_has(b, SV_CURRENT_HANDLE) && pc_current_handle(b) != g_gc_slot) {
+            g_gc_left_as = "left:handle";
+            group_chat_leave(b);
+            return;
+        }
         if (ctl && (still = group_chat_still_in(b)) <= 0) {
             group_chat_force_leave(b);
             group_chat_out(still < 0 ? "removed" : "gone");
