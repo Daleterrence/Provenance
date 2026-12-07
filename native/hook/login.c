@@ -524,6 +524,7 @@ static void login_session(BYTE *b, char *id, char *pw)
     redirector_start();
     base_timer_begin();
     pc_session_init(b);
+    if (!g_lean) login_push_callbacks(b);
     /* the connect helper returns -2071 without the inet flag */
     r = pc_inet_init(b);
     base_log("login: inet init -> %d\r\n", r);
@@ -551,10 +552,7 @@ static void login_session(BYTE *b, char *id, char *pw)
     if (flags & 1) base_log("login: result flags %04x (bit 0 set, polcore carries on)\r\n", flags);
     if (jail) login_account_blocked(b, "jail");
     login_home_pick(b);
-    if (!g_lean) {
-        pc_message_notices(b, 1);
-        login_push_callbacks(b);
-    }
+    if (!g_lean) pc_message_notices(b, 1);
     login_loads(b, all, 5);
     g_friends_loaded = all[1].res == 1;
     g_groups_loaded = all[4].res == 1;
