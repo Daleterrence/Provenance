@@ -9,6 +9,8 @@ public sealed record PolQueuedSend(string Token, string State);
 
 public sealed record PolReturnedSend(long Time, long Seq, int FromSlot);
 
+public sealed record PolSystemMessage(int N, string Subject, string Text);
+
 public sealed record GameWrites(bool Send, bool Status, bool Edits)
 {
     public static readonly GameWrites None = new(false, false, false);
@@ -36,6 +38,7 @@ public sealed record PolSocialSnapshot(PolStatus MyStatus, string MyHandle, int 
     public IEnumerable<PolSendResult> AllSends => SendResults.Append(new PolSendResult(SendJob.Token, SendJob.State));
     public IReadOnlyList<PolQueuedSend> SendQueue { get; init; } = [];
     public IReadOnlyList<PolReturnedSend> Returned { get; init; } = [];
+    public IReadOnlyList<PolSystemMessage> System { get; init; } = [];
     // lines typed in the game that went whilst it ran, from the sampler
     public IReadOnlyList<PolSentLine> GameSent { get; init; } = [];
     // the mids of requests the game answered itself whilst it ran

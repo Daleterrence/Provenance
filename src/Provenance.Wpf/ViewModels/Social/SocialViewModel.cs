@@ -155,6 +155,8 @@ public partial class SocialViewModel : ObservableObject, ISocialSession
     public event Action<string, string>? MessageReceived;
     public event Action<string, string>? NoticeReceived;
     public event Action<string>? MessagesFailed;
+    public event Action<string>? SystemMessage;
+    private int _systemShown;
     private bool _listFailureTold;
     private readonly HashSet<string> _readFailuresTold = [];
     public event Action<string, int>? FriendRequestReceived;
@@ -682,6 +684,7 @@ public partial class SocialViewModel : ObservableObject, ISocialSession
         AccountNotice = AccountBlock = null;
         _listFailureTold = false;
         _readFailuresTold.Clear();
+        _systemShown = 0;
         _playSwitch = PlaySwitchState.Open;
         ShowPlayBlock();
         _goingOnline = false;
@@ -767,6 +770,11 @@ public partial class SocialViewModel : ObservableObject, ISocialSession
         if (snap.Messages.Where(m => m.State.StartsWith("failed", StringComparison.Ordinal) && _readFailuresTold.Add(m.Key)).ToList()
             is [var unread, ..])
             MessagesFailed?.Invoke(HookFailures.Messages.ReadFailed(unread.State));
+        foreach (var m in snap.System.Where(m => m.N > _systemShown).OrderBy(m => m.N).ToList())
+        {
+            _systemShown = m.N;
+            if (SystemLine(m) is { Length: > 0 } line) SystemMessage?.Invoke(line);
+        }
         MyComment = snap.MyComment;
         static string BlockedId(PolBlocked x) => $"{x.Index}/{x.Key}/{x.Name}";
         if (!Blocked.Select(BlockedId).SequenceEqual(snap.Blocked.Select(BlockedId)))
@@ -1332,6 +1340,13 @@ public partial class SocialViewModel : ObservableObject, ISocialSession
     public const string AcceptInviteText = "Accept group invitation";
     public const string DeclineInviteText = "Decline group invitation";
     public const string DeleteRequestText = "Delete friend request...";
+
+    private static string SystemLine(PolSystemMessage m)
+    {
+        static string Flat(string s) => string.Join(' ', s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        string subject = Flat(m.Subject), text = Flat(m.Text);
+        return subject.Length > 0 && text.Length > 0 ? $"{subject}: {text}" : subject + text;
+    }
 
     public string ShownName(string name) =>
         _login.Last.Friends.Any(f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase)) ? name : _viewer.Filtered(name);

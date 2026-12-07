@@ -39,6 +39,8 @@ static int g_mail_fails;
 #define NOTICE_MAX 64
 static BYTE g_push_q[NOTICE_MAX][MAIL_KEY_SIZE];
 static __declspec(align(8)) BYTE g_receipt_q[NOTICE_MAX][MAIL_BUILT_SIZE + 8];
+#define SYSTEM_MAX 8
+static struct { char subj[0x80], text[0x80]; } g_system[SYSTEM_MAX];
 
 /* body "subject 0x07 text 0x00 [attachment]". Group invitations and their answers add a type-10 {u64 group id,
    char[0x14] name} (svc 0x440 appends it raw). */
@@ -199,6 +201,14 @@ static void __cdecl mail_inbox_evt(int code, void *arg)
 {
     base_log("messages: evt code=%d arg=%p\r\n", code, arg);
     if (code >= 2 && code <= 6) g_snap_dirty = 1;
+    /* polcore hands over its own stack copy: the subject at +0 and the text at +0x80 */
+    if (code == 1 && arg && !IsBadReadPtr(arg, sizeof g_system[0])) {
+        LONG n = g_s.system_n;
+        memcpy(&g_system[n % SYSTEM_MAX], arg, sizeof g_system[0]);
+        g_system[n % SYSTEM_MAX].subj[0x7f] = g_system[n % SYSTEM_MAX].text[0x7f] = 0;
+        g_s.system_n = n + 1;
+        g_snap_dirty = 1;
+    }
     if (code == 0 && arg && !IsBadReadPtr(arg, MAIL_KEY_SIZE)) {
         LONG n = g_s.push_n;
         if (n < NOTICE_MAX) { memcpy(g_push_q[n], arg, MAIL_KEY_SIZE); g_s.push_n = n + 1; }

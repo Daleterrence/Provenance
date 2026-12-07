@@ -150,6 +150,7 @@ public partial class MainViewModel : ObservableObject
                   request: mid);
         Social.NoticeReceived += (who, text) => Alert(NoticeKind.Answer, who, text, "BellOutline");
         Social.MessagesFailed += text => Notice.Show(text, "AlertCircleOutline", kept: true);
+        Social.SystemMessage += text => Notice.Show(text, "BellOutline", kept: true);
         Social.GroupChatRequested += OpenGroupChat;
         Social.GroupChat.LineArrived += OnGroupChatLine;
         Social.FriendCameOnline += who =>

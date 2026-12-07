@@ -266,6 +266,15 @@ static void snapshot_social(BYTE *b)
     handles_json(b, &w);
     peers_polid_text(b, me, mine);
     snapshot_friends(b, &w, pc_friend_row(b, 0), pc_friend_extra(b, 0), mine);
+    jw_arr(&w, "system");
+    for (k = g_s.system_n > SYSTEM_MAX ? g_s.system_n - SYSTEM_MAX : 0; k < g_s.system_n; k++) {
+        jw_obj(&w, NULL);
+        jw_int(&w, "n", k + 1);
+        jw_pol(&w, "subject", b, g_system[k % SYSTEM_MAX].subj, 0x200, 0x400);
+        jw_pol(&w, "text", b, g_system[k % SYSTEM_MAX].text, 0x200, 0x400);
+        jw_end(&w);
+    }
+    jw_end(&w);
     jw_arr(&w, "messages");
     for (i = mail_inbox_next(0, 0xf | 1 << 7); i >= 0; i = mail_inbox_next(g_mail[i].mid, 0xf | 1 << 7)) {
         const mailrec *ml = &g_mail[i];

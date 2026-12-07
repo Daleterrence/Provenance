@@ -49,6 +49,7 @@ public static class SocialSnapshotFiles
                     Long(s, "seq"), Int(s, "fromSlot", -1), Bool(s, "toOther"))),
                 SendQueue = Arr(root, "queue", q => new PolQueuedSend(Str(q, "token"), Str(q, "state"))),
                 Returned = Arr(root, "returned", r => new PolReturnedSend(Long(r, "time"), Long(r, "seq"), Int(r, "fromSlot", -1))),
+                System = Arr(root, "system", r => new PolSystemMessage(Int(r, "n", 0), Str(r, "subject"), Str(r, "text"))),
                 EditJob = Job(root, "edit"),
                 MyComment = Str(root, "myComment").Trim(),
                 MyKey = Str(root, "myKey"),
