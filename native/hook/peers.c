@@ -25,6 +25,16 @@ static int peers_ascii_name_ok(const char *s)
     }
     return n >= 1 && n <= 15 && visible;
 }
+static int peers_friend_name(BYTE *b, const char *utf8, char out[16])
+{
+    char sj[64];
+    int n = pol_sjis(b, utf8, sj, sizeof sj), i = 0;
+    while (i < n && sj[i] == ' ') i++;
+    if (n < 1 || n > 15 || i == n) return 0;
+    memset(out, 0, 16);
+    memcpy(out, sj, (size_t)n);
+    return 1;
+}
 
 /* a row's flags >> 13 & 7 is status + 1 (1 online, 2 away, 3 busy), 0 offline. Online also needs 0x800. */
 static int peers_friend_online(unsigned fa)

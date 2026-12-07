@@ -359,8 +359,8 @@ static int iw_friend(BYTE *b, char *buf)
         peers_friend_key(b, &fr.f, k);
         if (lstrcmpA(k, key)) { iw_set(&g_iw.edit, tok, "failed:friend list changed"); return 1; }
         if ((fr.f.flags & FRIEND_PENDING) && !del) { iw_set(&g_iw.edit, tok, "failed:pending"); return 1; }
-        if (rename && !peers_ascii_name_ok(arg)) { iw_set(&g_iw.edit, tok, "failed:bad name"); return 1; }
-        if (rename && !lstrcmpA(fr.f.name, arg)) { iw_set(&g_iw.edit, tok, "saved"); return 1; }
+        if (rename && !peers_friend_name(b, arg, nm)) { iw_set(&g_iw.edit, tok, "failed:bad name"); return 1; }
+        if (rename && !lstrcmpA(fr.f.name, nm)) { iw_set(&g_iw.edit, tok, "saved"); return 1; }
         if (ignore && peers_is_me(b, fr.f.id_lo, fr.f.id_hi)) { iw_set(&g_iw.edit, tok, "failed:self"); return 1; }
     }
     if (!iw_edit_ready(b) || iw_arm(tok, IW_THEN_SAVED)) return 0;
@@ -372,8 +372,7 @@ static int iw_friend(BYTE *b, char *buf)
         r = pc_friend_delete(b, row);
     } else if (rename) {
         /* read and written back in the one callback, so no presence push lands between */
-        memset(fr.f.name, 0, sizeof fr.f.name);
-        lstrcpynA(fr.f.name, arg, 16);
+        memcpy(fr.f.name, nm, sizeof fr.f.name);
         pc_set_friend_row(b, row, &fr);
         r = 0;
     } else {

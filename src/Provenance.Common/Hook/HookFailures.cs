@@ -115,6 +115,8 @@ public static class HookFailures
         public const string IgnoreSelf = "You can't ignore yourself.";
         public const string IgnoreListChanged = "Your ignore list changed. Try again.";
         public const string BadName = "Use 1 to 15 English letters, numbers or symbols.";
+        public const string NameRefused = "The entered friend name cannot be registered. Enter another friend name.";
+        public const string NameTooLong = "Friend names can be up to 15 English letters, numbers or symbols. Any other character counts as two.";
         public const string EditHandleChanging = "Your handle was changing, so nothing was changed. Try again.";
         public const string EditReloaded = "PlayOnline had a newer friend list, so Provenance loaded it instead. Try again.";
         public const string AnswerHandleGone = "This handle does not exist anymore, so the friend request was not received.";

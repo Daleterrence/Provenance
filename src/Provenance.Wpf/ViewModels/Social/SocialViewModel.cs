@@ -1104,9 +1104,21 @@ public partial class SocialViewModel : ObservableObject, ISocialSession
             WriteOrFail(SocialRequests.EditFriend(pid, op, token, row, key, arg));
     }
 
+    public string? FriendNameProblem(string name) =>
+        name.Trim(' ').Length == 0 || !PolCharacters.All(name)
+            ? _viewer.Text(0x3bac, HookFailures.Friends.NameRefused).ReplaceLineEndings(" ")
+        : ShiftJis.ByteCount(PolCharacters.FullWidth(name)) > PolLimits.HandleName ? HookFailures.Friends.NameTooLong
+        : null;
+
     public void RenameFriend(FriendItem f, string name)
     {
-        if (f.IsFriend && !f.Pending && f.Key.Length > 0) EditFriend(FriendEdit.Rename, f.Row, f.Key, name.Trim());
+        if (!f.IsFriend || f.Pending || f.Key.Length == 0) return;
+        if (FriendNameProblem(name) is { } problem)
+        {
+            EditNote.Fail(problem);
+            return;
+        }
+        EditFriend(FriendEdit.Rename, f.Row, f.Key, PolCharacters.FullWidth(name));
     }
 
     public void RemoveFriend(FriendItem f)
@@ -1144,7 +1156,7 @@ public partial class SocialViewModel : ObservableObject, ISocialSession
         "failed:self" => HookFailures.Friends.IgnoreSelf,
         "failed:friend list changed" or "failed:no such friend" => HookFailures.FriendListChanged,
         "failed:list changed" or "failed:no such entry" => HookFailures.Friends.IgnoreListChanged,
-        "failed:bad name" => HookFailures.Friends.BadName,
+        "failed:bad name" => HookFailures.Friends.NameRefused,
         "failed:handle changing" => HookFailures.Friends.EditHandleChanging,
         "failed:reloaded" => HookFailures.Friends.EditReloaded,
         _ when SocialRequests.PolLine(state) is { } line => line,
@@ -1436,9 +1448,9 @@ public partial class SocialViewModel : ObservableObject, ISocialSession
         menu.Add(new("Rename...", edit && !f.Pending, () =>
         {
             var name = _dialogs.Ask("Rename friend",
-                $"Choose a new name for {f.Name} on your friend list (up to 15 English letters, numbers or symbols). " +
-                "PlayOnline saves it with your friend list.", f.Name, maxLength: PolLimits.HandleName);
-            if (name is not null && name.Trim() != f.Name) RenameFriend(f, name);
+                $"Choose a new name for {f.Name} on your friend list (up to 15 English letters, numbers or symbols, any other character counts as two). " +
+                "PlayOnline saves it with your friend list.", f.Name, maxLength: PolLimits.HandleName, validate: FriendNameProblem);
+            if (name is not null && name != f.Name) RenameFriend(f, name);
         }) { Tip = tip });
         var removeBody = $"Remove {f.Name} from your PlayOnline friend list? Your saved messages with {f.Name} stay in Provenance.";
         menu.Add(new(f.Pending ? DeleteRequestText : "Remove from friends...", edit, () =>

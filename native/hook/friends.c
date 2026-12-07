@@ -81,10 +81,9 @@ static void friends_edit_request(BYTE *b)
     if (lstrcmpA(k, key) != 0) { edit_fail("failed:friend list changed"); return; }
     if ((fr.f.flags & FRIEND_PENDING) && lstrcmpA(op, "delete") != 0) { edit_fail("failed:pending"); return; }
     if (lstrcmpA(op, "rename") == 0) {
-        if (!peers_ascii_name_ok(arg)) { edit_fail("failed:bad name"); return; }
-        if (lstrcmpA(fr.f.name, arg) == 0) { lstrcpyA(g_s.edit_state, "saved"); g_snap_dirty = 1; return; }
-        memset(fr.f.name, 0, sizeof fr.f.name);
-        lstrcpynA(fr.f.name, arg, 16);
+        if (!peers_friend_name(b, arg, nm)) { edit_fail("failed:bad name"); return; }
+        if (lstrcmpA(fr.f.name, nm) == 0) { lstrcpyA(g_s.edit_state, "saved"); g_snap_dirty = 1; return; }
+        memcpy(fr.f.name, nm, sizeof fr.f.name);
         pc_set_friend_row(b, row, &fr);
         base_log("friends: rename row %d\r\n", row);
     } else if (lstrcmpA(op, "delete") == 0) {
