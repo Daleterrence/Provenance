@@ -73,6 +73,7 @@ static const req_row g_requests[] = {
     { REQ_HANDLE, 0, NULL, 0, 0, NULL, NULL, busy_handle },
     { REQ_GROUPCHATLEAVE, RQ_SWEPT },
     { REQ_FULL },
+    { REQ_LOCATION },
 };
 #define REQ_ROWS ((int)(sizeof g_requests / sizeof g_requests[0]))
 

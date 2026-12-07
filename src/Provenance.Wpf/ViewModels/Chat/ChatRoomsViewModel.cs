@@ -34,7 +34,7 @@ public sealed partial class ChatRoomsViewModel : ObservableObject, IDisposable
     private string? _leftToken, _renamedFrom;
     private long _seenSeq, _lastSeq, _joinSeq;
     private string? _lastNick;
-    private bool _restoringZone, _quiet, _disposed, _joinLocked;
+    private bool _restoringZone, _quiet, _disposed, _joinLocked, _located;
     private readonly Dictionary<int, string> _categories = new();
     private readonly Func<int, ImageSource?>? _emote;
     private readonly Func<bool> _timesWanted;
@@ -166,6 +166,7 @@ public sealed partial class ChatRoomsViewModel : ObservableObject, IDisposable
         if (_social.GameRunning) { Unavailable = GameRunningText; return; }
         if (Pid is not { } pid) { Unavailable = HookFailures.ChatRooms.NotNow; return; }
         Unavailable = null;
+        if (!_located) _located = ChatRoomFiles.Location(pid, 1001);
         _zonesToken = HookFiles.NewToken();
         ZonesNote = "Searching zones...";
         if (!ChatRoomFiles.Zones(pid, _zonesToken)) { _zonesToken = null; Unavailable = HookFailures.ChatRooms.NotNow; }
@@ -776,6 +777,7 @@ public sealed partial class ChatRoomsViewModel : ObservableObject, IDisposable
         AppTheme.Changed -= OnThemeChanged;
         Timestamps.Changed -= RefreshTimes;
         _tick.Stop();
+        if (_located && !_quiet && Pid is { } pid) ChatRoomFiles.Location(pid, 1000);
         Leave();
     }
 }

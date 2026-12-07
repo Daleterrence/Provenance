@@ -50,6 +50,12 @@ static void hold_handle(BYTE *b)
 {
     hold_go_online(b, hold_handle_pick(b));
 }
+static int hold_location_at(void) { return g_s.loc_sending >= 0 ? g_s.loc_sending : g_s.loc_now; }
+static void hold_location_send(BYTE *b, int loc)
+{
+    g_s.loc_sending = loc;
+    login_status_start(b, -2, -2, loc);
+}
 static void hold_status_turn(BYTE *b)
 {
     login_status_pump(b);
@@ -59,7 +65,35 @@ static void hold_status_turn(BYTE *b)
     } else if (g_s.online_due) {
         g_s.online_due = 0;
         login_status_start(b, -2, -2, 1000);
+    } else if (g_s.loc_want != -1) {
+        int loc = g_s.loc_want;
+        g_s.loc_want = -1;
+        if (loc == hold_location_at() || g_lean || g_s.draining || pc_current_handle_or(b, -1) < 0) return;
+        hold_location_send(b, loc);
     }
+}
+/* the viewer's location: 1001 while its chat rooms are open, 1000 back at the menu */
+static void hold_location_take(void)
+{
+    char v[16];
+    int loc;
+    if (requests_take(REQ_LOCATION, v, sizeof v) < 0) return;
+    loc = !lstrcmpA(v, "1000") ? 1000 : !lstrcmpA(v, "1001") ? 1001 : -1;
+    if (loc < 0) {
+        base_log("status: location %.8s refused\r\n", v);
+        return;
+    }
+    if (g_lean) {
+        base_log("status: location %d not sent in a lean session\r\n", loc);
+        return;
+    }
+    if (g_s.status_want == -1) {
+        g_s.loc_want = loc == hold_location_at() ? -1 : loc;
+        return;
+    }
+    if (loc == g_s.loc_now) return;
+    g_s.status_loc = g_s.loc_now = loc;
+    g_s.loc_want = -1;
 }
 static void hold_db_reads_abandon(BYTE *b)
 {
@@ -175,12 +209,17 @@ static void hold_turn(BYTE *b, int ctl)
     my_profile_pic_pump(b, wctl);
     if (!g_lean && !handles_switching()) chat_room_pump(b, wctl);
     if (!g_lean && !handles_switching()) group_chat_pump(b, wctl);
+    if (wctl) hold_location_take();
     if (!g_lean && wctl && g_s.status_job < 0 && requests_take(REQ_STATUS, sv, sizeof sv) >= 0) {
         want = sv[0] - '0';
         /* the viewer's OK maps busy (2) to online and 3 to appear offline */
         if (want == 2) want = 0;
         if (want == 3) want = 4;
-        if (want == 0 || want == 1 || want == 4) login_status_start(b, g_my_slot, want, g_s.status_want != -1 ? g_s.status_loc : -2);
+        if (want == 0 || want == 1 || want == 4) {
+            if (g_s.loc_sending >= 0) g_s.loc_now = g_s.loc_sending;
+            g_s.loc_sending = -1;
+            login_status_start(b, g_my_slot, want, g_s.status_want != -1 ? g_s.status_loc : -2);
+        }
     }
 }
 
@@ -205,6 +244,9 @@ static void hold_play_drain(BYTE *b, const char *spath, DWORD ms)
     my_profile_abandon(b);
     chat_room_end(b);
     group_chat_end(b, "left", 1);
+    g_s.loc_want = -1;
+    if (!g_lean && g_s.loc_now != 1000 && g_s.status_job < 0 && g_s.status_want == -1 && pc_current_handle_or(b, -1) >= 0)
+        hold_location_send(b, 1000);
     while (hold_writes_pending() && GetTickCount64() < until)
         hold_drain_turn(b, !g_lean);
     hold_twin_deletes(b);

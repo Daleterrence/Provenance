@@ -29,6 +29,8 @@ public static class ChatRoomFiles
 
     public static string LinesPathForPid(int pid) => HookFiles.PathFor(pid, HookContract.Files.ChatRoom);
 
+    public static bool Location(int pid, int location) => HookFiles.WriteRequest(pid, HookContract.Requests.Location, location);
+
     public static bool Zones(int pid, string token) => HookFiles.WriteRequest(pid, HookContract.Requests.ChatZones, token);
 
     public static bool Rooms(int pid, string token, int zone, int offset, bool page = false) =>

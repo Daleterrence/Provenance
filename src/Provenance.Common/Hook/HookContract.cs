@@ -88,12 +88,13 @@ public static class HookContract
         public const string GroupChatSend = "groupchatsend";
         public const string GroupChatLeave = "groupchatleave";
         public const string Full = "full";
+        public const string Location = "location";
 
         public static readonly string[] All =
         [
             Send, Status, Ack, Read, DeleteFiles, Comment, Pic, Friend, Answer, Search, Profile, Group, MyProfile, SaveProfile, Rename,
             FfxiProfile, MyFfxiProfile, ChatZones, ChatRooms, ChatJoin, ChatSend, ChatLeave, ChatCreate, ChatMaster,
-            Handle, GroupChatJoin, GroupChatSend, GroupChatLeave, Full,
+            Handle, GroupChatJoin, GroupChatSend, GroupChatLeave, Full, Location,
         ];
     }
 

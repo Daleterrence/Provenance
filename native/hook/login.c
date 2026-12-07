@@ -71,7 +71,12 @@ static void login_status_start(BYTE *b, int handle, int status, int location)
     g_s.status_want = -1;
     base_log("status: ChangeMyStatus(%d,%d,1,%d,0,%d) -> ticket %d\r\n", handle, chr, status, location, t);
     if (t >= 0) g_s.status_job = t;
-    else lstrcpyA(g_presence, requests_failed(t));
+    else if (g_s.loc_sending >= 0) {
+        base_log("status: location %d not taken %d\r\n", g_s.loc_sending, t);
+        g_s.loc_sending = -1;
+    } else {
+        lstrcpyA(g_presence, requests_failed(t));
+    }
 }
 static void login_status_pump(BYTE *b)
 {
@@ -81,6 +86,12 @@ static void login_status_pump(BYTE *b)
     g_s.status_job = -1;
     base_log("status: ChangeMyStatus done -> %d (current handle %d, my status %d)\r\n", r,
        pc_current_handle_or(b, -1), pc_my_status_or(b, -1));
+    if (g_s.loc_sending >= 0) {
+        if (r == 1) g_s.loc_now = g_s.loc_sending;
+        else base_log("status: location %d not taken %d\r\n", g_s.loc_sending, r);
+        g_s.loc_sending = -1;
+        return;
+    }
     if (r == 1) lstrcpyA(g_presence, "online"); else lstrcpyA(g_presence, requests_failed(r));
     g_snap_dirty = 1;
 }

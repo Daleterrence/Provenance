@@ -71,6 +71,7 @@
 #define REQ_GROUPCHATSEND "groupchatsend"
 #define REQ_GROUPCHATLEAVE "groupchatleave"
 #define REQ_FULL "full"
+#define REQ_LOCATION "location"
 
 #define IPC_LOG "log"
 #define IPC_SOCIAL "social.json"
