@@ -50,7 +50,7 @@ static int groups_has_member(BYTE *b, DWORD lo, DWORD hi, int slot)
     return 0;
 }
 
-enum { GRP_CREATE, GRP_DISBAND, GRP_CLASS, GRP_COMMENT };
+enum { GRP_CREATE, GRP_DISBAND, GRP_CLASS, GRP_COMMENT, GRP_LOAD };
 static DWORD g_grp_new[2];
 static struct { int on, disband; DWORD lo, hi; } g_grp_going;
 
@@ -224,6 +224,7 @@ static void groups_request(BYTE *b)
         group_fail("failed:bad request");
     }
 }
+static int g_grp_load_due;
 static void groups_job_end(BYTE *b, int r)
 {
     if (r == 1 && g_grp_going.on) group_chat_group_gone(b, g_grp_going.lo, g_grp_going.hi, g_grp_going.disband);
@@ -232,8 +233,23 @@ static void groups_job_end(BYTE *b, int r)
     base_log("groups: job done -> %d\r\n", r);
     g_snap_dirty = 1;
 }
+static void groups_load_after_create(BYTE *b)
+{
+    int t = pc_groups_load(b);
+    g_grp_load_due = t == NO_SLOT;
+    if (g_grp_load_due) return;
+    base_log("groups: create done, list load -> %d\r\n", t);
+    if (t >= 0) {
+        g_s.grp_job = t;
+        g_s.grp_poll = GRP_LOAD;
+    } else groups_job_end(b, 1);
+}
 static void groups_pump(BYTE *b, int ctl)
 {
+    if (g_grp_load_due) {
+        if (!g_s.draining) groups_load_after_create(b);
+        return;
+    }
     if (g_s.grp_job < 0) {
         if (ctl && !g_s.draining && g_s.edit_job < 0) groups_request(b);
         return;
@@ -243,9 +259,17 @@ static void groups_pump(BYTE *b, int ctl)
     case GRP_CREATE: r = pc_group_create_check(b, g_s.grp_job, g_grp_new); break;
     case GRP_DISBAND: r = pc_group_disband_check(b, g_s.grp_job); break;
     case GRP_CLASS: r = pc_group_set_class_check(b, g_s.grp_job); break;
+    case GRP_LOAD: r = pc_groups_check(b, g_s.grp_job); break;
     default: r = pc_group_comment_check(b, g_s.grp_job); break;
     }
     if (r == 0) return;
     g_s.grp_job = -1;
+    if (g_s.grp_poll == GRP_LOAD) {
+        base_log("groups: list load after the create -> %d\r\n", r);
+        r = 1;
+    } else if (g_s.grp_poll == GRP_CREATE && r == 1 && pc_has(b, SV_GROUPS_LOAD)) {
+        groups_load_after_create(b);
+        return;
+    }
     groups_job_end(b, r);
 }
