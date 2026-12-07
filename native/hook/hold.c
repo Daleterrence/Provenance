@@ -116,9 +116,10 @@ static void hold_store_requests(BYTE *b)
     mail_inbox_read_request();
     message_store_delete_request(b);
 }
+static int g_drain_idle;
 static void hold_drain_turn(BYTE *b, int mail)
 {
-    pc_pump_once(b);
+    g_drain_idle = pc_pump_once(b);
     login_status_pump(b);
     if (mail) mail_inbox_pump(b);
     mail_send_pump(b);
@@ -233,11 +234,31 @@ static void hold_twin_wait(BYTE *b, ULONGLONG ms, void (*turn)(BYTE *, int))
 }
 static void hold_twin_deletes(BYTE *b) { hold_twin_wait(b, TWIN_DELETE_MS, hold_drain_turn); }
 
-/* Play: only writes hold it, ms at most. An inbox read or delete is cancelled after the wait: a cancel stalls job polls
-   10s, which FFXI's start-up sits out */
+static int hold_list_saves_running(void)
+{
+    return (g_s.edit_job >= 0 && g_edit_kind != 2) || (g_s.handle_job >= 0 && !handles_switching());
+}
+/* polcore fails any job 100s after it starts (up to 10s more if paused), so this only backs that up */
+#define PLAY_SAVES_CAP_MS 120000
+static DWORD g_play_saves_cap_ms = PLAY_SAVES_CAP_MS;
+static int hold_play_wait_turn(BYTE *b, int saves, ULONGLONG cap)
+{
+    int gone;
+    hold_drain_turn(b, !g_lean);
+    gone = g_drain_idle < 0 || *pc_session_ready(b) < 0 || *pc_session_alive(b) == 0;
+    if (saves && hold_list_saves_running() && (gone || base_owner_gone() || GetTickCount64() >= cap)) {
+        base_log("hold: stopped waiting for the %s save at Play (%s)\r\n", g_s.edit_job >= 0 ? "friend list" : "handle list",
+           gone ? "session lost" : base_owner_gone() ? "Provenance ended" : "no answer");
+        saves = 0;
+    }
+    return gone ? -1 : saves;
+}
+/* Play: only writes hold it, ms at most, bar a friend or handle list save, which the viewer waits out however long. An
+   inbox read or delete is cancelled after the wait: a cancel stalls job polls 10s, which FFXI's start-up sits out */
 static void hold_play_drain(BYTE *b, const char *spath, DWORD ms)
 {
-    ULONGLONG until = GetTickCount64() + ms;
+    ULONGLONG until = GetTickCount64() + ms, cap = GetTickCount64() + g_play_saves_cap_ms;
+    int saves = 1;
     g_s.draining = 1;
     if (!g_lean) hold_store_requests(b);
     hold_db_reads_abandon(b);
@@ -247,8 +268,8 @@ static void hold_play_drain(BYTE *b, const char *spath, DWORD ms)
     g_s.loc_want = -1;
     if (!g_lean && g_s.loc_now != 1000 && g_s.status_job < 0 && g_s.status_want == -1 && pc_current_handle_or(b, -1) >= 0)
         hold_location_send(b, 1000);
-    while (hold_writes_pending() && GetTickCount64() < until)
-        hold_drain_turn(b, !g_lean);
+    while ((saves && hold_list_saves_running()) || (hold_writes_pending() && GetTickCount64() < until))
+        if ((saves = hold_play_wait_turn(b, saves, cap)) < 0) break;
     hold_twin_deletes(b);
     for (int i = 0; i < FETCH_LANES; i++) if (g_s.mail_lanes[i].job >= 0) pc_cancel_job(b, g_s.mail_lanes[i].job);
     if (g_s.del_job >= 0) pc_cancel_job(b, g_s.del_job);
