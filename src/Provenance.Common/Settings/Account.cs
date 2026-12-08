@@ -35,6 +35,10 @@ public sealed class Account
     public int? AutoLoginSlot { get; set; }
 
     public bool RestartOnDrop { get; set; }
+
+    public string? WindowerProfile { get; set; }
+
+    public string? AshitaBootConfig { get; set; }
 }
 
 // the slot is its place on the game's character list, known once the game has shown it

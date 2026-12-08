@@ -8,8 +8,10 @@ using Provenance.Wpf.ViewModels.Shared;
 
 namespace Provenance.Wpf.ViewModels.Main;
 
-public sealed class PlayPlatform(PolSession pol, ISettingsService settings) : ObservableObject
+public sealed class PlayPlatform(PolSession pol, ISettingsService settings, Func<string?>? shownAccount = null) : ObservableObject
 {
+    private string? ShownAccount => shownAccount is null ? settings.Current.ActiveProfileId : shownAccount();
+
     // a command-line login can bring its own platform, and that's the one Play uses while it's going
     private ThirdPartyHook Platform => pol.Pid is null ? pol.Platform : pol.SessionPlatform;
 
@@ -38,7 +40,8 @@ public sealed class PlayPlatform(PolSession pol, ISettingsService settings) : Ob
 
     public IReadOnlyList<Choice> Choices()
     {
-        var target = PlayTarget.For(settings.Current, null, Platform);
+        var s = settings.Current;
+        var target = PlayTarget.For(s, AccountProfiles.Usable(s, AccountProfiles.Find(s, ShownAccount), Platform), Platform);
         if (target.Platform == ThirdPartyHook.Ashita)
             return AshitaBootFiles.Names(target.Dir)
                 .Select(n => new Choice(n.File, n.Shown, target.Is(n.File))).ToList();
@@ -62,12 +65,13 @@ public sealed class PlayPlatform(PolSession pol, ISettingsService settings) : Ob
 
     public void Pick(string name)
     {
-        var platform = Platform;
+        var (platform, account) = (Platform, ShownAccount);
         if (platform is not (ThirdPartyHook.Ashita or ThirdPartyHook.Windower)) return;
         settings.SaveChange(s =>
         {
             if (platform == ThirdPartyHook.Ashita) s.AshitaBootConfig = name;
             else s.WindowerProfile = name;
+            if (AccountProfiles.Find(s, account) is { } a) AccountProfiles.Set(a, platform, name);
         });
     }
 }

@@ -5,7 +5,7 @@ using Provenance.Common.Settings;
 
 namespace Provenance.Common.Game.ThirdParty;
 
-public sealed record PlayTarget(ThirdPartyHook Platform, string? Dir, string Profile, bool FromAccount)
+public sealed record PlayTarget(ThirdPartyHook Platform, string? Dir, string Profile)
 {
     public static PlayTarget For(LauncherSettings s, string? accountProfile) => For(s, accountProfile, s.ThirdPartyHookPlatform);
 
@@ -14,15 +14,14 @@ public sealed record PlayTarget(ThirdPartyHook Platform, string? Dir, string Pro
         switch (platform)
         {
             case ThirdPartyHook.Windower:
-                return new(platform, WindowerInstall.Detect(s.WindowerPath), (accountProfile ?? s.WindowerProfile ?? "").Trim(), accountProfile is not null);
+                return new(platform, WindowerInstall.Detect(s.WindowerPath), (accountProfile ?? s.WindowerProfile ?? "").Trim());
             case ThirdPartyHook.Ashita:
                 var dir = AshitaInstall.Detect(s.AshitaPath);
-                bool fromAccount = accountProfile is { Length: > 0 };
-                var boot = fromAccount ? accountProfile
+                var boot = accountProfile is { Length: > 0 } ? accountProfile
                          : string.IsNullOrWhiteSpace(s.AshitaBootConfig) ? AshitaInstall.LastUsedBootConfig(dir) : s.AshitaBootConfig;
-                return new(platform, dir, boot ?? "", fromAccount);
+                return new(platform, dir, boot ?? "");
             default:
-                return new(ThirdPartyHook.None, null, "", false);
+                return new(ThirdPartyHook.None, null, "");
         }
     }
 

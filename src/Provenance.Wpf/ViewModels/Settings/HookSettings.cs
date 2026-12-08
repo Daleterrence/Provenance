@@ -107,8 +107,11 @@ public partial class HookSettings : ObservableObject, IProfileHost
         AshitaPath = AshitaInstall.Detect(s.AshitaPath) ?? s.AshitaPath;
         WindowerPath = WindowerInstall.Detect(s.WindowerPath) ?? s.WindowerPath;
         _loading = false;
-        var windower = PlayTarget.For(s, null, ThirdPartyHook.Windower);
-        var ashita = PlayTarget.For(s, null, ThirdPartyHook.Ashita);
+        var account = AccountProfiles.Find(s, _context.Account());
+        var (ownWindower, ownAshita) = (AccountProfiles.Usable(s, account, ThirdPartyHook.Windower), AccountProfiles.Usable(s, account, ThirdPartyHook.Ashita));
+        (_ownWindower, _ownAshita) = (ownWindower is not null, ownAshita is not null);
+        var windower = PlayTarget.For(s, ownWindower, ThirdPartyHook.Windower);
+        var ashita = PlayTarget.For(s, ownAshita, ThirdPartyHook.Ashita);
         RefreshThirdPartyHookLists(windower.Profile, ashita.Profile);
         _loading = true;
         if (ashita.Profile.Length > 0 && AshitaBootConfig is not null && !ashita.Is(AshitaBootConfig.Name)) AshitaBootConfig = null;
@@ -177,17 +180,26 @@ public partial class HookSettings : ObservableObject, IProfileHost
         NotifyProfilesChanged();
     }
 
-    public void SaveThirdPartyHook()
+    private bool _ownWindower, _ownAshita;
+
+    public void SaveThirdPartyHook() => SaveThirdPartyHook(ThirdPartyHook.None);
+
+    private void SaveThirdPartyHook(ThirdPartyHook picked)
     {
         if (_loading) return;
+        if (picked == ThirdPartyHook.Windower) _ownWindower = true;
+        if (picked == ThirdPartyHook.Ashita) _ownAshita = true;
         var (hook, ashita, windower, boot, profile) = (Hook, AshitaPath, WindowerPath, AshitaBootConfig?.Name, WindowerProfile?.Name);
+        var (account, ownWindower, ownAshita) = (_context.Account(), _ownWindower, _ownAshita);
         _settings.SaveChange(s =>
         {
             s.ThirdPartyHookPlatform = hook;
             s.AshitaPath = ashita;
             s.WindowerPath = windower;
-            if (boot is not null) s.AshitaBootConfig = boot;
-            if (profile is not null) s.WindowerProfile = profile;
+            if (boot is not null && (!ownAshita || picked == ThirdPartyHook.Ashita)) s.AshitaBootConfig = boot;
+            if (profile is not null && (!ownWindower || picked == ThirdPartyHook.Windower)) s.WindowerProfile = profile;
+            if (AccountProfiles.Find(s, account) is { } a && (picked == ThirdPartyHook.Ashita ? boot : picked == ThirdPartyHook.Windower ? profile : null) is { } mine)
+                AccountProfiles.Set(a, picked, mine);
         });
         UpdateThirdPartyHookStatus();
         Saved?.Invoke();
@@ -239,7 +251,7 @@ public partial class HookSettings : ObservableObject, IProfileHost
             Later(() => AshitaBootConfig = oldValue);
             return;
         }
-        SaveThirdPartyHook();
+        SaveThirdPartyHook(ThirdPartyHook.Ashita);
         AshitaReload?.Invoke();
     }
 
@@ -251,7 +263,7 @@ public partial class HookSettings : ObservableObject, IProfileHost
             Later(() => WindowerProfile = oldValue);
             return;
         }
-        SaveThirdPartyHook();
+        SaveThirdPartyHook(ThirdPartyHook.Windower);
         WindowerReload?.Invoke();
     }
 
@@ -384,7 +396,7 @@ public partial class HookSettings : ObservableObject, IProfileHost
         if (IsWindower) RefreshThirdPartyHookLists(windowerKeep: ok ? pick : null);
         else RefreshThirdPartyHookLists(ashitaKeep: ok ? pick : null);
         ProfileEdited?.Invoke(ok, renamedFrom);
-        SaveThirdPartyHook();
+        SaveThirdPartyHook(IsWindower ? ThirdPartyHook.Windower : ThirdPartyHook.Ashita);
         AccountsReload?.Invoke();
         ReloadCards();
     }

@@ -20,11 +20,12 @@ public static class AshitaLauncher
     internal static int? StartViaAshita(ISettingsService settings, Watcher watcher, ProcessStartInfo launchPsi,
                                         string polExe, string launchId, string? profile, IProgress<LaunchProgress>? progress,
                                         CancellationToken ct, Action<ProcessStamp>? hookStarted = null, Action? polStarted = null,
-                                        LaunchLimits? limits = null, IReadOnlyList<string>? leaveOut = null, bool skipMovie = false)
+                                        LaunchLimits? limits = null, IReadOnlyList<string>? leaveOut = null, bool skipMovie = false,
+                                        bool fromMultiAccount = false)
     {
         var (outcome, started, text) = watcher.Retrying(
             () => Attempt(settings, watcher, launchPsi, polExe, launchId, profile, progress, ct,
-                          hookStarted, polStarted, limits ?? LaunchLimits.Default, leaveOut, skipMovie),
+                          hookStarted, polStarted, limits ?? LaunchLimits.Default, leaveOut, skipMovie, fromMultiAccount),
             progress, ct, checkLog: false);
         switch (outcome)
         {
@@ -42,7 +43,7 @@ public static class AshitaLauncher
     private static (Watcher.LaunchOutcome Outcome, (int Pid, bool Closed) Value, string Failure) Attempt(
         ISettingsService settings, Watcher watcher, ProcessStartInfo launchPsi, string polExe, string launchId, string? profile,
         IProgress<LaunchProgress>? progress, CancellationToken ct, Action<ProcessStamp>? hookStarted, Action? polStarted, LaunchLimits limit,
-        IReadOnlyList<string>? leaveOut, bool skipMovie)
+        IReadOnlyList<string>? leaveOut, bool skipMovie, bool fromMultiAccount)
     {
         const string name = "Ashita";
         (Watcher.LaunchOutcome, (int, bool), string) Fail(string text) => (Watcher.LaunchOutcome.Failed, default, text);
@@ -53,7 +54,7 @@ public static class AshitaLauncher
 
         string? boot = target.Profile.Length > 0 ? target.Profile : null;
         if (boot is not null && !AshitaBootFiles.IsBootFileName(boot))
-            return Fail(target.FromAccount ? AccountBootFileProblem
+            return Fail(fromMultiAccount ? AccountBootFileProblem
                 : "The Ashita boot configuration has to be a file in Ashita's config\\boot folder. Choose it again in Settings, under Windower/Ashita.");
         string bootFile;
         try { bootFile = Path.GetFileName(AshitaInstall.WriteBoot(dir, boot, polExe, leaveOut, skipMovie)); }

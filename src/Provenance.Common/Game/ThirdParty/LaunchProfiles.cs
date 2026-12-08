@@ -25,6 +25,7 @@ public static class LaunchProfiles
         settings.SaveChange(s =>
         {
             repointChosen(s);
+            AccountProfiles.Repoint(s, platform, old, replacement);
             if (s.ThirdPartyHookPlatform == platform)
                 foreach (var e in s.MultiAccounts.Where(e => Same(e.ThirdPartyHookProfile, old))) e.ThirdPartyHookProfile = replacement;
         });

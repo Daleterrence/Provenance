@@ -39,10 +39,11 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
     public SettingsViewModel(IDialogs dialogs, ISettingsService settings, FeedService? feeds = null, SessionState? session = null,
                              Func<IDisposable>? holdPrestarts = null, Func<bool, RegistryKey?>? gameKey = null, Action? stopPrestart = null,
                              HandlesViewModel? handles = null, Func<bool>? gameRunning = null,
-                             Func<string, string, WindowerUpdater>? windowerUpdater = null)
+                             Func<string, string, WindowerUpdater>? windowerUpdater = null, Func<string?>? selectedAccount = null)
     {
         _session = session ??= new SessionState();
-        _context = new SettingsContext(() => session.InMultiRun, () => session.PolInUse, gameRunning ?? PolUpdates.GameRunning);
+        _context = new SettingsContext(() => session.InMultiRun, () => session.PolInUse, gameRunning ?? PolUpdates.GameRunning,
+                                       selectedAccount ?? (() => settings.Current.ActiveProfileId));
         _dialogs = dialogs;
         Handles = handles ?? new HandlesViewModel(dialogs, () => null);
         _gameKey = gameKey;

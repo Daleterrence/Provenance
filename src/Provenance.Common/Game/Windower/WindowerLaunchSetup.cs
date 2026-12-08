@@ -7,7 +7,7 @@ public sealed record WindowerLaunchSetup
 {
     public required string WindowerDir { get; init; }
     public required string ProfileName { get; init; }
-    public bool ProfileFromAccount { get; init; }
+    public bool ProfileFromMultiAccount { get; init; }
     public required string PolExe { get; init; }
     public required PolRegion Region { get; init; }
     public string? FfxiDir { get; init; }

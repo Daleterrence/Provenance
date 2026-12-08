@@ -10,6 +10,7 @@ using Provenance.Common.Settings;
 using Serilog;
 using Provenance.Common.Feeds;
 using Provenance.Common.Game;
+using Provenance.Common.Game.ThirdParty;
 using Provenance.Common.Install;
 using Provenance.Common.Patcher;
 using Provenance.Common.PolFormat;
@@ -77,7 +78,7 @@ public partial class MainViewModel : ObservableObject
         _timeLeft = new PhaseTimeLeft(text => TimeLeftText = text);
         News = new NewsViewModel(feeds, _ui, OpenLink, time);
         Accounts = new AccountsViewModel(dialogs, credentials, settings, avatars);
-        PlayPlatform = new PlayPlatform(pol, settings);
+        PlayPlatform = new PlayPlatform(pol, settings, () => Accounts.SelectedProfile?.Id);
         Setup = new SetupViewModel(dialogs, settings);
         Setup.Finished += OnSetupFinished;
         Accounts.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(AccountsViewModel.HasProfile)) RefreshSetupCard(); };
@@ -427,9 +428,13 @@ public partial class MainViewModel : ObservableObject
                                                  CommandLineTarget? commandLine = null)
     {
         var mine = commandLine is { } c && c.Account.Id == p.Id ? c : null;
-        return (await _launch.LogInAsync(new LaunchLogin(p, pol, squareEnix, otp, Accounts.EnsureHomeSlot(p), stillLean is not null, mine?.Profile,
-                                                         progress, PromptHandleName, stillLean, Platform: mine?.Platform,
-                                                         Character: mine?.Character, World: mine?.World), token)).Code;
+        var platform = _pol.Platform;
+        var pin = mine is null ? AccountProfiles.ToPin(_settings.Current, p, platform) : null;
+        int code = (await _launch.LogInAsync(new LaunchLogin(p, pol, squareEnix, otp, Accounts.EnsureHomeSlot(p), stillLean is not null, mine?.Profile,
+                                                             progress, PromptHandleName, stillLean, Platform: mine?.Platform,
+                                                             Character: mine?.Character, World: mine?.World), token)).Code;
+        if (code == 0 && pin is not null) AccountProfiles.Pin(_settings, p.Id, platform, pin);
+        return code;
     }
 
     private readonly AccountCheck _accountCheck;
@@ -1110,7 +1115,7 @@ public partial class MainViewModel : ObservableObject
         var hookBefore = _settings.Current.ThirdPartyHookPlatform;
         ShowHandles();
         var vm = new SettingsViewModel(_dialogs, _settings, _feeds, Session, holdPrestarts: _pol.Prestarter.HoldPrestarts,
-                                       stopPrestart: () => Task.Run(StopPrestartLogged), handles: Handles);
+                                       stopPrestart: () => Task.Run(StopPrestartLogged), handles: Handles, selectedAccount: () => Accounts.SelectedProfile?.Id);
         bool platformPicked = false;
         vm.Hooks.PropertyChanged += (_, e) =>
         {

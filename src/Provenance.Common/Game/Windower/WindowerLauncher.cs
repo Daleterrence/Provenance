@@ -71,7 +71,6 @@ public sealed class WindowerLauncher : IDisposable
         {
             WindowerDir = dir,
             ProfileName = target.Profile,
-            ProfileFromAccount = target.FromAccount,
             PolExe = polExe,
             Region = region,
             FfxiDir = PolPaths.TryGetInstallFolder(region, GameProduct.Game),
@@ -208,7 +207,7 @@ public sealed class WindowerLauncher : IDisposable
         var name = _setup.ProfileName.Trim();
         var p = file.Find(name) ?? (name.Length == 0 ? file.Unnamed ?? new WindowerProfile() : null);
         if (p is not null) return p;
-        throw Shown.Mark(new InvalidOperationException(_setup.ProfileFromAccount
+        throw Shown.Mark(new InvalidOperationException(_setup.ProfileFromMultiAccount
             ? $"The Windower profile {name} chosen for this account isn't in Windower's settings any more. Choose another one in Settings, under Multi-account."
             : $"The Windower profile {name} isn't in Windower's settings any more. Choose another one in Settings, under Windower/Ashita."));
     }

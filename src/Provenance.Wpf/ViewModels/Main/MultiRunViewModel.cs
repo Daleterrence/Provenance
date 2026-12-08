@@ -349,10 +349,11 @@ public partial class MultiRunViewModel : ObservableObject, IMultiRunHost
         try
         {
             logIn = await _launch.LogInAsync(new LaunchLogin(profile, pol, squareEnix, otp, _accounts.EnsureHomeSlot(profile), true, hookProfile,
-                                                             progress, AskHandleName), token);
+                                                             progress, AskHandleName, FromMultiAccount: true), token);
         }
         catch (Exception) when (token.IsCancellationRequested) { return await Stopped(); }
         if (logIn.Code == 0 && Provenance.Common.Hook.HookFiles.Dir is not null) Restart.Clear(profile.Id);
+        if (logIn.Code == 0 && hookProfile is not null) AccountProfiles.Remember(_settings, profile.Id, _pol.Platform, hookProfile);
         if (logIn.Code != 0)
         {
             await LetGoOfAccountAsync();

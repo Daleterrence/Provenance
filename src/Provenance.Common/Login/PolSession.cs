@@ -138,6 +138,8 @@ public sealed partial class PolSession : IDisposable
         LastRefusalReason = null;
         NameCharacter(request.Options?.CharacterOverride, request.Options?.WorldOverride);
         var options = ForLaunch(request.Options, request.ProfileId);
+        AccountProfiles.SayStart(_settings.Current, AccountProfiles.Find(_settings.Current, request.ProfileId), PlatformFor(options),
+                                 request.Options?.ThirdPartyHookProfile, options.ThirdPartyHookProfile);
         NoteLaunch(options);
         var launch = request with { Options = options };
         int rc = LoginCodes.LauncherFailed;
@@ -154,15 +156,22 @@ public sealed partial class PolSession : IDisposable
     // kept from the login, since Play works its lobby choices out afresh
     internal void NameCharacter(string? name, string? world) => _named = (name, world);
 
-    internal SessionOptions ForLaunch(SessionOptions? options, string? profileId = null) =>
-        AutoLogin.Apply((options ?? new SessionOptions(false, null)) with
+    internal SessionOptions ForLaunch(SessionOptions? options, string? profileId = null)
+    {
+        var s = _settings.Current;
+        var account = AccountProfiles.Find(s, profileId);
+        var launch = options ?? new SessionOptions(false, null);
+        if (launch.ThirdPartyHookProfile is null && AccountProfiles.Usable(s, account, PlatformFor(launch)) is { } own)
+            launch = launch with { ThirdPartyHookProfile = own };
+        return AutoLogin.Apply(launch with
         {
             CharacterOverride = _named.Name,
             WorldOverride = _named.World,
             SkipMovie = SkipMovie,
-            WindowerLists = WindowerLauncher.Snapshot(_settings.Current.WindowerAddonLists),
-            WindowerShared = _settings.Current.WindowerSharedExtras?.Copy(),
-        }, _settings.Current.Profiles.FirstOrDefault(a => a.Id == profileId), _settings.Current);
+            WindowerLists = WindowerLauncher.Snapshot(s.WindowerAddonLists),
+            WindowerShared = s.WindowerSharedExtras?.Copy(),
+        }, account, s);
+    }
 
     private int ConnectCore(LoginRequest request, CancellationToken ct)
     {
@@ -353,7 +362,7 @@ public sealed partial class PolSession : IDisposable
         {
             return AshitaLauncher.StartViaAshita(_settings, _watcher, psi, polExe, launchId, options.ThirdPartyHookProfile,
                                                  progress, ct, hookStarted: HookTracker.Track, leaveOut: options.AshitaLeaveOut,
-                                                 skipMovie: options.SkipMovie);
+                                                 skipMovie: options.SkipMovie, fromMultiAccount: options.FromMultiAccount);
         }
         if (platform == ThirdPartyHook.Windower)
             return Windower.Start(psi, polExe, launchId, options, progress, ct, answers);
