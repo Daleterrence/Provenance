@@ -15,8 +15,6 @@ public static class HandleOrder
         if (ffxiKeys.Count != ffxi.Count || ffxiKeys.Distinct().Count() != ffxi.Count || !ffxiKeys.All(ffxi.ContainsKey)) return [];
         int next = 0;
         var wanted = listed.Select(c => c.Type == ContentIdType.Ffxi ? ffxi[ffxiKeys[next++]] : c).ToList();
-        var bytes = listed.Select(c => c.Order).ToList();
-        bool tied = bytes.Distinct().Count() != bytes.Count;
-        return wanted.Select((c, i) => new ContentIdOrder(c, tied ? i : bytes[i])).Where(o => o.Order != o.Record.Order).ToList();
+        return wanted.Select((c, i) => new ContentIdOrder(c, i)).Where(o => o.Order != o.Record.Order).ToList();
     }
 }
