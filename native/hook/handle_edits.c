@@ -119,7 +119,7 @@ static void handle_edit_started(int op, int slot)
 {
     g_s.handle_op = op;
     g_s.handle_slot = slot;
-    g_s.handle_idx = g_s.handle_from = g_s.handle_pos = -1;
+    g_s.handle_idx = g_s.handle_from = -1;
     lstrcpyA(g_s.handle_state, "working");
     g_snap_dirty = 1;
 }

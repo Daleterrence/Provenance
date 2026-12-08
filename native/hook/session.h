@@ -57,7 +57,6 @@ typedef struct hook_session {
     int handle_slot;
     int handle_idx;
     int handle_from;
-    int handle_pos;
     int handle_reload;
     int handle_unconfirmed;   /* a create or delete got no answer, so its slot's still marked changed in polcore */
     char handle_token[48];
@@ -113,7 +112,6 @@ typedef struct hook_session {
     .handle_slot = -1, \
     .handle_idx = -1, \
     .handle_from = -1, \
-    .handle_pos = -1, \
     .status_job = -1, \
     .status_want = -1, \
     .status_loc = -2, \

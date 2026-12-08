@@ -31,31 +31,18 @@ static void handles_switch_start(BYTE *b)
     if (t < 0) { handles_done(requests_failed(t)); return; }
     g_s.handle_job = t;
 }
-/* polcore links into the first free slot of 8, not where it was, so it's put back by hand (Content IDs polcore.dll 0x104533e0, handles 0x1045b520 in 1.18.15f) */
-static void handles_place(BYTE *b, int idx, int slot, int pos)
-{
-    BYTE *hs = pc_handle_record(b, slot)->chars;
-    DWORD *f = &pc_content_record(b, idx)->link;
-    int now = (int)CHR_PLACE(*f);
-    if (pos < 0 || pos > 7 || now == pos || !(*f & CHR_LINKED) || (int)CHR_HANDLE(*f) != slot || (hs[pos] & 1) ||
-        !(hs[now] & 1) || ((hs[now] >> 1) & 0x3f) != idx)
-        return;
-    hs[pos] = hs[now];
-    hs[now] &= 0xfe;   /* what polcore's own unlink leaves (polcore.dll 0x10022d00 in 1.18.15e) */
-    *f = (*f & ~(7u << 22)) | (DWORD)pos << 22;
-}
 static void handles_undo(BYTE *b)
 {
     if (g_s.handle_op == HOP_LINKALL) {
         for (int i = 0; i < g_hall_n; i++) pc_unlink_content(b, g_hall[i], g_s.handle_slot);
     } else if (g_s.handle_op == HOP_LINK) {
         pc_unlink_content(b, g_s.handle_idx, g_s.handle_slot);
-        if (g_s.handle_from >= 0 && pc_link_content(b, g_s.handle_idx, g_s.handle_from) >= 0) handles_place(b, g_s.handle_idx, g_s.handle_from, g_s.handle_pos);
+        if (g_s.handle_from >= 0) pc_link_content(b, g_s.handle_idx, g_s.handle_from);
     } else {
         handle_edit_undo(b);
     }
 }
-/* the put only goes when polcore's stamps say the server's list isn't newer, else it quietly loads instead and still says 1 (polcore.dll 0x10023350 in 1.18.15e) */
+/* the put only goes when polcore's stamps say the server's list isn't newer, else it quietly loads instead and still says 1 (polcore.dll 0x1001e430) */
 static void handles_put_start(BYTE *b)
 {
     int reload = pc_links_server_newer(b);
@@ -103,7 +90,7 @@ static void handles_switched(BYTE *b)
 
 static int handles_writes_asked(void) { return requests_listed(RQ_ASKED); }
 
-/* app.dll 0x100235d5 in 1.18.15e */
+/* app.dll 0x102c489b */
 static void handles_linkall(BYTE *b, int slot, const pol_handle *h, char *ix, char *ck, char *p)
 {
     pol_chr c;
@@ -131,7 +118,7 @@ static void handles_linkall(BYTE *b, int slot, const pol_handle *h, char *ix, ch
     g_s.handle_op = HOP_LINKALL;
     g_s.handle_slot = slot;
     g_s.handle_idx = idx[0];
-    g_s.handle_from = g_s.handle_pos = -1;
+    g_s.handle_from = -1;
     memcpy(g_hall, idx, sizeof idx);
     g_hall_n = n;
     lstrcpyA(g_s.handle_state, "working");
@@ -216,7 +203,6 @@ static void handles_request(BYTE *b)
     g_s.handle_slot = slot;
     g_s.handle_idx = idx;
     g_s.handle_from = old;
-    g_s.handle_pos = (f & CHR_LINKED) ? (int)((f >> 22) & 7) : -1;
     lstrcpyA(g_s.handle_state, "working");
     base_log("handles: link content index %d to slot %d%s\r\n", idx, slot, old >= 0 ? " (moved)" : "");
     g_snap_dirty = 1;
