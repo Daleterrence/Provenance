@@ -312,7 +312,7 @@ public partial class App : Application
 
     internal static void ShowIfNothingStarted(Window mainWindow, MainViewModel mainVm)
     {
-        if (!mainWindow.IsVisible && !mainWindow.IsLoaded && !mainVm.IsLaunching) mainWindow.Show();
+        if (!mainWindow.IsVisible && !mainWindow.IsLoaded && !mainVm.IsLaunching && !mainVm.Lean.Running) mainWindow.Show();
     }
 
     internal static bool LogOff(MainViewModel mainVm, MainWindow mainWindow)
