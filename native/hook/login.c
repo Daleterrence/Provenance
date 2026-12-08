@@ -75,11 +75,32 @@ static void login_status_start(BYTE *b, int handle, int status, int location)
         base_log("status: location %d not taken %d\r\n", g_s.loc_sending, t);
         g_s.loc_sending = -1;
     } else {
+        g_s.status_all = -1;
         lstrcpyA(g_presence, requests_failed(t));
     }
 }
+static void login_all_groups_pump(BYTE *b)
+{
+    int r;
+    if (g_s.all_grp_job >= 0) {
+        if ((r = pc_all_groups_status_check(b, g_s.all_grp_job)) == 0) return;
+        g_s.all_grp_job = -1;
+        base_log("status: all groups done -> %d\r\n", r);
+        return;
+    }
+    if (g_s.all_grp_want < 0) return;
+    if (!pc_has(b, SV_GROUP_COUNT) || !pc_has(b, SV_ALL_GROUPS_STATUS) || pc_group_count(b) <= 0) {
+        g_s.all_grp_want = -1;
+        return;
+    }
+    if ((r = pc_all_groups_status(b, g_s.all_grp_want)) == NO_SLOT) return;
+    base_log("status: all groups %d -> ticket %d\r\n", g_s.all_grp_want, r);
+    g_s.all_grp_want = -1;
+    if (r >= 0) g_s.all_grp_job = r;
+}
 static void login_status_pump(BYTE *b)
 {
+    login_all_groups_pump(b);
     if (g_s.status_job < 0) return;
     int r = pc_change_my_status_check(b, g_s.status_job);
     if (r == 0) return;
@@ -92,6 +113,8 @@ static void login_status_pump(BYTE *b)
         g_s.loc_sending = -1;
         return;
     }
+    if (r == 1) g_s.all_grp_want = g_s.status_all;
+    g_s.status_all = -1;
     if (r == 1) lstrcpyA(g_presence, "online"); else lstrcpyA(g_presence, requests_failed(r));
     g_snap_dirty = 1;
 }

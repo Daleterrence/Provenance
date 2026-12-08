@@ -30,7 +30,10 @@ static int busy_edit(void)
            (g_s.edit_upload_want || g_s.comment_wanted ? JB_WAIT : 0);
 }
 static int busy_group(void) { return g_s.grp_job >= 0 ? JB_WRITE : 0; }
-static int busy_status(void) { return (g_s.status_job >= 0 ? JB_WRITE : 0) | (g_s.status_want != -1 ? JB_SWITCH : 0); }
+static int busy_status(void)
+{
+    return (g_s.status_job >= 0 || g_s.all_grp_job >= 0 || g_s.all_grp_want >= 0 ? JB_WRITE : 0) | (g_s.status_want != -1 ? JB_SWITCH : 0);
+}
 static int busy_pic(void) { return g_s.pic_want >= 0 ? JB_DB | JB_WRITE : 0; }
 static int busy_search(void) { return busy_read(&g_search); }
 static int busy_profile(void) { return busy_read(&g_prof); }

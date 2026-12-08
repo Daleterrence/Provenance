@@ -67,6 +67,7 @@ typedef struct hook_session {
     int status_loc;
     int loc_now, loc_want, loc_sending;
     int status_handle;
+    int status_all, all_grp_want, all_grp_job;
     int online_due;
     int mail_n;
     int mail_mid;
@@ -117,6 +118,9 @@ typedef struct hook_session {
     .status_want = -1, \
     .status_loc = -2, \
     .status_handle = -2, \
+    .status_all = -1, \
+    .all_grp_want = -1, \
+    .all_grp_job = -1, \
     .loc_now = 1000, \
     .loc_want = -1, \
     .loc_sending = -1, \

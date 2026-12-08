@@ -211,7 +211,8 @@ static void hold_turn(BYTE *b, int ctl)
     if (!g_lean && !handles_switching()) chat_room_pump(b, wctl);
     if (!g_lean && !handles_switching()) group_chat_pump(b, wctl);
     if (wctl) hold_location_take();
-    if (!g_lean && wctl && g_s.status_job < 0 && requests_take(REQ_STATUS, sv, sizeof sv) >= 0) {
+    if (!g_lean && wctl && g_s.status_job < 0 && g_s.all_grp_job < 0 && g_s.all_grp_want < 0 &&
+        requests_take(REQ_STATUS, sv, sizeof sv) >= 0) {
         want = sv[0] - '0';
         /* the viewer's OK maps busy (2) to online and 3 to appear offline */
         if (want == 2) want = 0;
@@ -219,6 +220,7 @@ static void hold_turn(BYTE *b, int ctl)
         if (want == 0 || want == 1 || want == 4) {
             if (g_s.loc_sending >= 0) g_s.loc_now = g_s.loc_sending;
             g_s.loc_sending = -1;
+            g_s.status_all = want;
             login_status_start(b, g_my_slot, want, g_s.status_want != -1 ? g_s.status_loc : -2);
         }
     }
@@ -275,6 +277,7 @@ static void hold_play_drain(BYTE *b, const char *spath, DWORD ms)
     if (g_s.del_job >= 0) pc_cancel_job(b, g_s.del_job);
     for (int i = 0; i < g_s.send_queue_n; i++) if (g_sq[i].job >= 0) pc_cancel_job(b, g_sq[i].job);
     if (g_s.status_job >= 0) pc_cancel_job(b, g_s.status_job);
+    if (g_s.all_grp_job >= 0) pc_cancel_job(b, g_s.all_grp_job);
     handles_abandon(b);
     g_in_hold = 0;
     if (g_s.edit_job >= 0) pc_cancel_job(b, g_s.edit_job);

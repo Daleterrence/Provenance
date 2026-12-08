@@ -402,6 +402,8 @@ static int pc_away_text(BYTE *b, void *pib, void *pfb, void *rec, int row, char 
     return ((int (__cdecl *)(void *, void *, void *, int, char *, int, char *, int))pc_slot(b, SV_AWAY_TEXT))(pib, pfb, rec, row, text, text_cap, from, from_cap);
 }
 
+#define SV_GROUP_COUNT     0x604
+PC_SVC0(int, pc_group_count, SV_GROUP_COUNT)
 #define SV_GROUP_CREATE    0x608
 PC_SVC2(int, pc_group_create, SV_GROUP_CREATE, const char *, name, int, slot)
 #define SV_GROUP_CREATE_CHECK      0x60c
@@ -424,6 +426,10 @@ PC_SVC5(int, pc_group_comment, SV_GROUP_COMMENT, DWORD, lo, DWORD, hi, int, a, i
 PC_SVC1(int, pc_group_comment_check, SV_GROUP_COMMENT_CHECK, int, job)
 #define SV_GROUP_IDS       0x648
 PC_SVC1(int, pc_group_ids, SV_GROUP_IDS, DWORD *, ids)
+#define SV_ALL_GROUPS_STATUS       0x650   /* the viewer's "Change status on all lists": 0, 1, 4 or -2 for the current one */
+PC_SVC1(int, pc_all_groups_status, SV_ALL_GROUPS_STATUS, int, status)
+#define SV_ALL_GROUPS_STATUS_CHECK 0x654
+PC_SVC1(int, pc_all_groups_status_check, SV_ALL_GROUPS_STATUS_CHECK, int, job)
 
 #define SV_GCHAT_START             0x6a8   /* 0 when polcore's busy */
 static int pc_gchat_start(BYTE *b, DWORD lo, DWORD hi, const WCHAR *a, const WCHAR *b_, const WCHAR *c, void *callback, int d, int e, int f, int g, int h)
