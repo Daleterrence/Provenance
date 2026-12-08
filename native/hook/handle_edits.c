@@ -107,7 +107,8 @@ static void handle_order_done(BYTE *b, int r)
     }
     for (int i = 0; i < g_hord.n; i++)
         if (!peers_get_chr(b, g_hord.idx[i], &c) || (BYTE)c.link != g_hord.want[i]) kept = 0;
-    handles_done(g_s.handle_reload ? "failed:reloaded" : kept ? "saved" : "failed:not saved");
+    if (!g_s.handle_reload && kept) handles_saved(b);
+    else handles_done(g_s.handle_reload ? "failed:reloaded" : "failed:not saved");
 }
 static void handle_edit_done(BYTE *b, int r)
 {

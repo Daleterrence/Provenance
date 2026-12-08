@@ -1,4 +1,4 @@
-enum { HOP_NONE, HOP_SWITCH, HOP_LINK, HOP_LINKALL, HOP_CREATE, HOP_DELETE, HOP_ORDER };
+enum { HOP_NONE, HOP_SWITCH, HOP_LINK, HOP_LINKALL, HOP_CREATE, HOP_DELETE, HOP_ORDER, HOP_FOLLOW };
 static int g_hall[8], g_hall_n;
 static int g_in_hold;
 static int hold_writes_pending(void);
@@ -11,6 +11,7 @@ static void handle_edit_done(BYTE *b, int r);
 
 static int handles_switching(void) { return g_s.handle_op == HOP_SWITCH; }
 static int handles_list_edit(void) { return g_s.handle_op == HOP_CREATE || g_s.handle_op == HOP_DELETE; }
+static int handles_list_upload(void) { return handles_list_edit() || g_s.handle_op == HOP_FOLLOW; }
 
 #define handle_fail(why) requests_refuse(g_s.handle_state, sizeof g_s.handle_state, "handles: refused - %s\r\n", why)
 static void handles_done(const char *state)
@@ -21,6 +22,24 @@ static void handles_done(const char *state)
     g_s.handle_job = -1;
     g_s.handle_want = 0;
     g_snap_dirty = 1;
+}
+static void handles_follow_start(BYTE *b)
+{
+    int t = pc_handles_save(b);
+    g_s.handle_want = t == NO_SLOT;
+    if (g_s.handle_want) return;
+    base_log("handles: handle list upload after the Content ID list -> %d\r\n", t);
+    if (t >= 0) { g_s.handle_job = t; return; }
+    g_s.handle_op = HOP_NONE;
+    g_snap_dirty = 1;
+}
+/* the viewer sends the handle list after every good Content ID list (app.dll 0x102df690), polcore skips it if nothing's changed */
+static void handles_saved(BYTE *b)
+{
+    handles_done("saved");
+    if (g_s.handle_unconfirmed || g_me.step != 0) return;
+    g_s.handle_op = HOP_FOLLOW;
+    handles_follow_start(b);
 }
 static void handles_switch_start(BYTE *b)
 {
@@ -76,7 +95,7 @@ static void handles_put_done(BYTE *b, int r)
     }
     if (g_s.handle_reload) handles_done("failed:reloaded");
     else if (!linked) handles_done("failed:not saved");
-    else handles_done("saved");
+    else handles_saved(b);
 }
 static void handles_switched(BYTE *b)
 {
@@ -218,15 +237,24 @@ static void handles_pump(BYTE *b, int ctl)
     if (g_s.handle_want) {
         if (g_s.handle_op == HOP_SWITCH && g_s.draining) handles_done("failed:draining");
         else if (g_s.handle_op == HOP_SWITCH) handles_switch_start(b);
-        else if (handles_list_edit()) handle_list_put_start(b);
+        else if (handles_list_edit() || g_s.handle_op == HOP_FOLLOW) {
+            if (g_s.handle_op == HOP_FOLLOW) handles_follow_start(b); else handle_list_put_start(b);
+        }
         else handles_put_start(b);
         return;
     }
     if (g_s.handle_job < 0) return;
     r = g_s.handle_op == HOP_SWITCH ? pc_change_my_status_check(b, g_s.handle_job)
-      : handles_list_edit() ? pc_handles_save_check(b, g_s.handle_job) : pc_links_save_check(b, g_s.handle_job);
+      : handles_list_edit() || g_s.handle_op == HOP_FOLLOW ? pc_handles_save_check(b, g_s.handle_job)
+      : pc_links_save_check(b, g_s.handle_job);
     if (r == 0) return;
     g_s.handle_job = -1;
+    if (g_s.handle_op == HOP_FOLLOW) {
+        base_log("handles: handle list after the Content ID list -> %d\r\n", r);
+        g_s.handle_op = HOP_NONE;
+        g_snap_dirty = 1;
+        return;
+    }
     if (handles_list_edit() || g_s.handle_op == HOP_ORDER) { handle_edit_done(b, r); return; }
     if (g_s.handle_op != HOP_SWITCH) { handles_put_done(b, r); return; }
     if (r == 1) {
@@ -241,6 +269,12 @@ static void handles_abandon(BYTE *b)
 {
     if (g_s.handle_op == HOP_NONE) return;
     if (g_s.handle_job >= 0) pc_cancel_job(b, g_s.handle_job);
+    if (g_s.handle_op == HOP_FOLLOW) {
+        g_s.handle_op = HOP_NONE;
+        g_s.handle_job = -1;
+        g_s.handle_want = 0;
+        return;
+    }
     if (handles_list_edit()) g_s.handle_unconfirmed = 1;
     if (g_s.handle_op != HOP_SWITCH) handles_undo(b);
     handles_done("failed:cancelled");
@@ -260,6 +294,7 @@ static void handles_json(BYTE *b, jw *w)
     else if (g_s.handle_op == HOP_CREATE) jw_lit(w, "op", "create");
     else if (g_s.handle_op == HOP_DELETE) jw_lit(w, "op", "delete");
     else if (g_s.handle_op == HOP_ORDER) jw_lit(w, "op", "order");
+    else if (g_s.handle_op == HOP_FOLLOW) jw_lit(w, "op", "follow");
     if (g_s.handle_unconfirmed) jw_bool(w, "unconfirmed", 1);
     jw_end(w);
     jw_arr(w, "handles");
