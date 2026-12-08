@@ -1,4 +1,45 @@
 static struct { int n, idx[64]; BYTE old[64], want[64]; } g_hord;
+static struct { int n, slot[64]; DWORD old[64]; } g_hren;
+
+static void handle_set_order(BYTE *b, int slot, pol_handle *h, DWORD bits)
+{
+    h->flags = (h->flags & ~(0x3fu << 2)) | (bits & (0x3fu << 2));
+    pc_set_handle(b, (unsigned)slot, h);
+}
+/* the viewer numbers every handle by its row when its list closes (app.dll 0x102cb7a4), here it goes in the same upload */
+static void handle_renumber(BYTE *b, int last)
+{
+    pol_handle h;
+    int rows[64], n = 0;
+    g_hren.n = 0;
+    for (int i = 0; i < 64; i++) {
+        if (i == last || !handle_get(b, i, &h)) continue;
+        int at = n++;
+        DWORD o = (h.flags >> 2) & 0x3f;
+        for (; at > 0; at--) {
+            pol_handle p;
+            handle_get(b, rows[at - 1], &p);
+            if (((p.flags >> 2) & 0x3f) <= o) break;
+            rows[at] = rows[at - 1];
+        }
+        rows[at] = i;
+    }
+    if (last >= 0 && handle_get(b, last, &h)) rows[n++] = last;
+    for (int r = 0; r < n; r++) {
+        handle_get(b, rows[r], &h);
+        if ((int)((h.flags >> 2) & 0x3f) == r) continue;
+        g_hren.slot[g_hren.n] = rows[r];
+        g_hren.old[g_hren.n++] = h.flags;
+        handle_set_order(b, rows[r], &h, (DWORD)r << 2);
+    }
+}
+static void handle_renumber_back(BYTE *b)
+{
+    pol_handle h;
+    for (int i = 0; i < g_hren.n; i++)
+        if (handle_get(b, g_hren.slot[i], &h)) handle_set_order(b, g_hren.slot[i], &h, g_hren.old[i]);
+    g_hren.n = 0;
+}
 
 static void handle_create_release(BYTE *b)
 {
@@ -16,6 +57,7 @@ static void handle_order_back(BYTE *b, int n)
 }
 static void handle_edit_undo(BYTE *b)
 {
+    if (g_s.handle_op == HOP_CREATE || g_s.handle_op == HOP_DELETE) handle_renumber_back(b);
     if (g_s.handle_op == HOP_CREATE) handle_create_release(b);
     else if (g_s.handle_op == HOP_ORDER) handle_order_back(b, g_hord.n);
 }
@@ -36,6 +78,7 @@ static void handle_list_done(BYTE *b, int r)
     } else if (r == 1 && (g_s.handle_op == HOP_CREATE ? there && handle_hid(&h) : !there)) {
         handles_done("saved");
     } else if (r == HANDLE_REFUSED && g_s.handle_op == HOP_CREATE) {
+        handle_renumber_back(b);
         handle_create_release(b);
         handles_done(requests_failed(r));
     } else {
@@ -87,13 +130,9 @@ static void handle_create(BYTE *b, char *p)
     BYTE id[16];
     char sj[64], *name = requests_line(&p);
     pol_handle h;
-    int used = 0, top = -1, len, ng, slot;
+    int used = 0, len, ng, slot;
     if (g_s.handle_unconfirmed) { handle_fail("failed:unconfirmed"); return; }
-    for (int i = 0; i < 64; i++) {
-        if (!handle_get(b, i, &h)) continue;
-        used++;
-        if ((int)((h.flags >> 2) & 0x3f) > top) top = (int)((h.flags >> 2) & 0x3f);
-    }
+    for (int i = 0; i < 64; i++) used += handle_get(b, i, &h);
     if (used >= 64) { handle_fail("failed:handles full"); return; }
     memset(wname, 0, sizeof wname);
     if (!name[0] || MultiByteToWideChar(CP_UTF8, 0, name, -1, wname, 31) <= 0) {
@@ -109,12 +148,7 @@ static void handle_create(BYTE *b, char *p)
     memcpy(id, sj, (size_t)len);
     slot = pc_claim_handle(b, -1, 1, id);
     if (slot < 0) { handle_fail(requests_failed(slot)); return; }
-    /* a reused slot keeps its old order, so it's put after the others. The viewer does this in a second upload when its
-       list closes, here it's in the same one */
-    if (top >= 0 && top < 63 && handle_get(b, slot, &h)) {
-        h.flags = (h.flags & ~(0x3fu << 2)) | (DWORD)(top + 1) << 2;
-        pc_set_handle(b, (unsigned)slot, &h);
-    }
+    handle_renumber(b, slot);
     handle_edit_started(HOP_CREATE, slot);
     base_log("handles: create '%s' in slot %d\r\n", sj, slot);
     handle_list_put_start(b);
@@ -135,6 +169,7 @@ static void handle_delete(BYTE *b, int slot, const pol_handle *h)
     base_log("handles: delete slot %d '%s'\r\n", slot, name);
     r = pc_release_handle(b, slot);
     if (r < 0) { handle_fail(requests_failed(r)); return; }
+    handle_renumber(b, -1);
     handle_edit_started(HOP_DELETE, slot);
     handle_list_put_start(b);
 }
