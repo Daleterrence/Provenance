@@ -394,17 +394,31 @@ static void login_prestart_wait(void)
     base_log("prestart: go\r\n");
 }
 
-static void login_ffxi_gate_read(BYTE *b)
+static int login_ffxi_count(BYTE *b, int *any)
 {
     pol_chr rec;
-    int any = 0, ffxi = 0;
+    int ffxi = 0;
+    *any = 0;
     for (int i = 0; i < 64; i++)
         if (peers_get_chr(b, i, &rec)) {
-            any++;
+            (*any)++;
             if (rec.title == 1) ffxi++;
         }
+    return ffxi;
+}
+static void login_ffxi_gate_read(BYTE *b)
+{
+    int any, ffxi = login_ffxi_count(b, &any);
     g_ffxi_service = ffxi > 0;
     base_log("login: " LOG_CONTENT_IDS "%d valid, %d FFXI\r\n", any, ffxi);
+}
+
+/* the viewer looks at Play (app.dll 0x1012fc19), and a list reload can bring one or take one away */
+static int login_ffxi_recount(BYTE *b)
+{
+    int any, now = login_ffxi_count(b, &any) > 0;
+    if (now != g_ffxi_service) g_snap_dirty = 1;
+    return g_ffxi_service = now;
 }
 
 #define LOAD_RETRY_MS 30000

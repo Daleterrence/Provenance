@@ -423,7 +423,7 @@ static void hold_run(BYTE *b)
         if (ctl) hold_full_request(b);
         hold_turn(b, ctl);
         if (ctl && cred_play_signalled()) {
-            if (!g_ffxi_service) {
+            if (!login_ffxi_recount(b)) {
                 static int said;
                 if (!said) base_log(LOG_PLAY_REFUSED "no-content-id\r\n");
                 said = 1;

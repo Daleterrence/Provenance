@@ -104,6 +104,8 @@ static void snapshot_social(BYTE *b)
     if (!b) return;
     mail_inbox_recheck(b);
     jw_obj(&w, NULL);
+    st = login_ffxi_count(b, &k);
+    if (k) g_ffxi_service = st > 0;
     jw_lit(&w, "ffxiService", g_ffxi_service ? "active" : "none");
     jw_uint(&w, "notice", g_notice);
     jw_uint(&w, "noticeDays", g_notice_days);
