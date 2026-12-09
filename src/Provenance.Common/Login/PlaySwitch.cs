@@ -34,10 +34,36 @@ public static partial class PlaySwitch
 
     public static PlaySwitchState Read(string pml)
     {
-        var values = Define().Matches(pml).ToDictionary(m => m.Groups[1].Value, m => m.Groups[2].Value, StringComparer.Ordinal);
+        var values = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (Match tag in DefineTag().Matches(pml))
+        {
+            string? name = null, value = null;
+            foreach (Match a in Attribute().Matches(tag.Value))
+            {
+                var text = a.Groups[2].Success ? a.Groups[2].Value : a.Groups[3].Value;
+                if (a.Groups[1].Value.Equals("name", StringComparison.OrdinalIgnoreCase)) name = text;
+                else if (a.Groups[1].Value.Equals("value", StringComparison.OrdinalIgnoreCase)) value = text;
+            }
+            // the viewer's variable store silently drops a value this long
+            if (name is ['$', .. var n] && value is { Length: < 1024 }) values[n] = value;
+        }
         string status = TextCode().Replace(values.GetValueOrDefault("status", ""), "").Trim();
-        return new(values.GetValueOrDefault("playbutton_enable") != "0", values.GetValueOrDefault("patch_enable") != "0",
+        return new(On(values.GetValueOrDefault("playbutton_enable")), On(values.GetValueOrDefault("patch_enable")),
                    status is "" or "0" ? null : status);
+    }
+
+    // the page's ==0 reads the value with _wtol, so anything without a leading non-zero number is off
+    private static bool On(string? value)
+    {
+        if (value is null) return true;
+        var s = value.AsSpan().TrimStart();
+        if (s is ['+' or '-', ..]) s = s[1..];
+        foreach (char c in s)
+        {
+            if (c is < '0' or > '9') return false;
+            if (c != '0') return true;
+        }
+        return false;
     }
 
     public static async Task<PlaySwitchState> AskAsync(PolRegion region, CancellationToken ct, bool fresh = false)
@@ -94,8 +120,11 @@ public static partial class PlaySwitch
         return await answer.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
     }
 
-    [GeneratedRegex("""<define\s+name="\$(\w+)"\s+value="([^"]*)"\s*>""", RegexOptions.IgnoreCase)]
-    private static partial Regex Define();
+    [GeneratedRegex("""<define\s(?:[^>"']|"[^"]*"|'[^']*')*>""", RegexOptions.IgnoreCase)]
+    private static partial Regex DefineTag();
+
+    [GeneratedRegex("""(\w+)\s*=\s*(?:"([^"]*)"|'([^']*)')""")]
+    private static partial Regex Attribute();
 
     [GeneratedRegex(@"\^\d\d|&[a-z]+=[^;]*;")]
     private static partial Regex TextCode();
