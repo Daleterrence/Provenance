@@ -24,10 +24,11 @@ public static partial class PlaySwitch
     private static readonly Dictionary<Uri, string> Said = new();
     private static readonly HashSet<Uri> Asked = [];
 
-    internal static HttpClient Http { get; set; } = new(new SocketsHttpHandler { AllowAutoRedirect = false });
+    internal static HttpClient Http { get; set; } = new(new SocketsHttpHandler { AllowAutoRedirect = false }) { Timeout = Timeout.InfiniteTimeSpan };
     internal static Func<PlaySwitchAsk, CancellationToken, Task<string>> Fetch { get; set; } = FromSe;
     internal static Func<DateTime> Now { get; set; } = () => DateTime.UtcNow;
     internal static TimeSpan Limit { get; set; } = TimeSpan.FromSeconds(10);
+    internal static TimeSpan LongLimit { get; set; } = TimeSpan.FromSeconds(120);
 
     public const string Host = "wh000.pol.com";
 
@@ -80,7 +81,7 @@ public static partial class PlaySwitch
         return false;
     }
 
-    public static async Task<PlaySwitchState> AskAsync(PlaySwitchViewer viewer, CancellationToken ct, bool fresh = false)
+    public static async Task<PlaySwitchState> AskAsync(PlaySwitchViewer viewer, CancellationToken ct, bool fresh = false, bool background = false)
     {
         string language = Language(viewer.Region, viewer.Language);
         var address = Address(viewer.Region, language);
@@ -93,7 +94,7 @@ public static partial class PlaySwitch
         var ask = new PlaySwitchAsk(address, language, "Ver." + (string.IsNullOrWhiteSpace(viewer.Version) ? ViewerBuild.CurrentVersion : viewer.Version), again, viewer.Region == PolRegion.Japan);
         PlaySwitchState state;
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        limit.CancelAfter(Limit);
+        limit.CancelAfter(background ? LongLimit : Limit);
         try { state = Read(await Fetch(ask, limit.Token).ConfigureAwait(false)); }
         catch (Exception e) when (!ct.IsCancellationRequested && e is HttpRequestException or OperationCanceledException or IOException)
         {
@@ -141,7 +142,7 @@ public static partial class PlaySwitch
         return await GetAsync(ask.Address, ask, ct).ConfigureAwait(false);
     }
 
-    private static async Task<string> GetAsync(Uri address, PlaySwitchAsk ask, CancellationToken ct)
+    private static async Task<string> GetAsync(Uri address, PlaySwitchAsk ask, CancellationToken ct, bool followed = false)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, address);
         request.Headers.Host = address.Host;
@@ -153,6 +154,12 @@ public static partial class PlaySwitch
         request.Headers.TryAddWithoutValidation("Referer", Page);
         if (ask.Again) request.Headers.TryAddWithoutValidation("Cache-Control", "no-cache");
         using var answer = await Http.SendAsync(request, ct).ConfigureAwait(false);
+        if ((int)answer.StatusCode is >= 300 and < 400 && answer.Headers.Location is { } moved)
+        {
+            var to = moved.IsAbsoluteUri ? moved : new Uri(address, moved);
+            if (followed || to.Host != Host || to.Scheme != address.Scheme || to.Port != address.Port) throw new HttpRequestException($"redirected to {to.Host}{to.AbsolutePath}");
+            return await GetAsync(to, ask, ct, followed: true).ConfigureAwait(false);
+        }
         answer.EnsureSuccessStatusCode();
         return Decode(await answer.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false), ask.Japan);
     }

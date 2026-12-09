@@ -104,9 +104,9 @@ public sealed class GameLaunch(PolSession pol, ISettingsService settings)
           && PolPaths.TryGetInstallFolder(settings.RegionOrDefault, GameProduct.Viewer) is { } viewer
             ? (ffxi, viewer, settings.RegionOrDefault) : null;
 
-    public Task<PlaySwitchState> PlaySwitchAsync(CancellationToken ct, bool fresh = false) =>
+    public Task<PlaySwitchState> PlaySwitchAsync(CancellationToken ct, bool fresh = false, bool background = false) =>
         PlaySwitchSeam is { } seam ? seam(ct)
-        : GameFolders() is { } game ? PlaySwitch.AskAsync(new(game.Region, ViewerBuild.Version(game.Viewer), pol.ViewerLanguage), ct, fresh) : Task.FromResult(PlaySwitchState.Open);
+        : GameFolders() is { } game ? PlaySwitch.AskAsync(new(game.Region, ViewerBuild.Version(game.Viewer), pol.ViewerLanguage), ct, fresh, background) : Task.FromResult(PlaySwitchState.Open);
 
     public async Task<GameUpdateResult> UpdateGameAsync(IProgress<PatchProgress>? progress, CancellationToken ct, GameCheck? known = null)
     {
