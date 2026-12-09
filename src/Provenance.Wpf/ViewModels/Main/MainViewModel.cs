@@ -86,7 +86,7 @@ public partial class MainViewModel : ObservableObject
         _socialPoll.Tick += (_, _) => _pol.Poll();
         _listPoll = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
         _listPoll.Tick += (_, _) => LobbyList.Take(settings);
-        _playSwitchPoll = new DispatcherTimer { Interval = TimeSpan.FromSeconds(60) };
+        _playSwitchPoll = new DispatcherTimer { Interval = TimeSpan.FromMinutes(5) };
         _playSwitchPoll.Tick += async (_, _) => await CheckPlaySwitchAsync();
         GameStart = new GameStart(dialogs, windows, settings, pol, _launch, this,
             new GameStartLinks(SetPhase, BeginCancellable, EndCancellable, ResetProgress, OnProgress, () => OpenSettingsAt(SettingsTab.Handles),
@@ -204,10 +204,28 @@ public partial class MainViewModel : ObservableObject
 
     private LastRaised _loggedInShown, _launchingShown, _inGameShown;
 
-    internal async Task CheckPlaySwitchAsync()
+    internal TimeSpan PlaySwitchEvery => _playSwitchPoll.Interval;
+    internal bool PlaySwitchTimerOn => _playSwitchPoll.IsEnabled;
+    internal DateTime? PlaySwitchAnsweredAt { get; private set; }
+
+    internal async Task CheckPlaySwitchAsync(bool fresh = true)
     {
-        try { Social.ApplyPlaySwitch(await _launch.PlaySwitchAsync(CancellationToken.None)); }
+        try { await AskPlaySwitchAsync(fresh, background: true); }
         catch (Exception ex) { Log.Warning(ex, "Couldn't check whether Play is switched on"); }
+    }
+
+    // the viewer's page reloads 5 minutes after its last load, so any answer restarts the wait
+    internal async Task<PlaySwitchState> AskPlaySwitchAsync(bool fresh, bool background)
+    {
+        var state = await _launch.PlaySwitchAsync(CancellationToken.None, fresh, background);
+        Social.ApplyPlaySwitch(state);
+        PlaySwitchAnsweredAt = DateTime.UtcNow;
+        if (_playSwitchPoll.IsEnabled)
+        {
+            _playSwitchPoll.Stop();
+            _playSwitchPoll.Start();
+        }
+        return state;
     }
 
     internal void SetPhase(SessionPhase next)
@@ -222,7 +240,7 @@ public partial class MainViewModel : ObservableObject
         PlayPlatform.Changed();
         _listPoll.IsEnabled = next is SessionPhase.InGame or SessionPhase.MultiRun;
         _playSwitchPoll.IsEnabled = next == SessionPhase.LoggedIn;
-        if (next == SessionPhase.LoggedIn && from != SessionPhase.LoggedIn) _ = CheckPlaySwitchAsync();
+        if (next == SessionPhase.LoggedIn && from != SessionPhase.LoggedIn) _ = CheckPlaySwitchAsync(fresh: false);
         switch (next)
         {
             case SessionPhase.LoggedIn:

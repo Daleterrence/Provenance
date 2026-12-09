@@ -43,8 +43,7 @@ internal sealed class GameStart(IDialogs dialogs, IWindowManager windows, ISetti
         }
         if (!windows.ConfirmDropProfileEditor("Play", leaveSaving: true)) return;
         main.Handles.SaveChanges();
-        var playSwitch = await launch.PlaySwitchAsync(CancellationToken.None, fresh: true);
-        main.Social.ApplyPlaySwitch(playSwitch);
+        var playSwitch = await main.AskPlaySwitchAsync(fresh: true, background: false);
         if (playSwitch is { PlayOn: false, PatchOn: false })
         {
             dialogs.Error("Can't start FINAL FANTASY XI", PlaySwitch.Text(playSwitch));

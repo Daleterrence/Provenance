@@ -57,7 +57,7 @@ public sealed class GameLaunch(PolSession pol, ISettingsService settings)
     internal Action<string?>? WriteOptionsSeam { get; init; }
     internal Func<LaunchLogin, CancellationToken, Task<int>>? LogInSeam { get; init; }
     internal Func<Action<string>?, CancellationToken, Task<string?>>? FinishWindowerUpdateSeam { get; init; }
-    internal Func<CancellationToken, Task<PlaySwitchState>>? PlaySwitchSeam { get; init; }
+    internal Func<bool, bool, CancellationToken, Task<PlaySwitchState>>? PlaySwitchSeam { get; init; }
 
     public ClaimResult Claim(Account p, Func<string?> askOtp, Action? claimed = null)
     {
@@ -105,7 +105,7 @@ public sealed class GameLaunch(PolSession pol, ISettingsService settings)
             ? (ffxi, viewer, settings.RegionOrDefault) : null;
 
     public Task<PlaySwitchState> PlaySwitchAsync(CancellationToken ct, bool fresh = false, bool background = false) =>
-        PlaySwitchSeam is { } seam ? seam(ct)
+        PlaySwitchSeam is { } seam ? seam(fresh, background, ct)
         : GameFolders() is { } game ? PlaySwitch.AskAsync(new(game.Region, ViewerBuild.Version(game.Viewer), pol.ViewerLanguage), ct, fresh, background) : Task.FromResult(PlaySwitchState.Open);
 
     public async Task<GameUpdateResult> UpdateGameAsync(IProgress<PatchProgress>? progress, CancellationToken ct, GameCheck? known = null)
