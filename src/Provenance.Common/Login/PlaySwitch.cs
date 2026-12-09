@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.RegularExpressions;
 using Provenance.Common.PolFormat;
 using Serilog;
@@ -9,9 +10,9 @@ public sealed record PlaySwitchState(bool PlayOn, bool PatchOn, string? Status)
     public static readonly PlaySwitchState Open = new(true, true, null);
 }
 
-public sealed record PlaySwitchViewer(PolRegion Region, string? Version = null);
+public sealed record PlaySwitchViewer(PolRegion Region, string? Version = null, int? Language = null);
 
-internal sealed record PlaySwitchAsk(Uri Address, string Language, string ViewerVersion, bool Again);
+internal sealed record PlaySwitchAsk(Uri Address, string Language, string ViewerVersion, bool Again, bool Japan = false);
 
 public static partial class PlaySwitch
 {
@@ -30,8 +31,15 @@ public static partial class PlaySwitch
 
     public const string Host = "wh000.pol.com";
 
-    public static Uri Address(PolRegion region) =>
-        new($"http://{Host}:51304/pcd/sftp/{(region == PolRegion.Japan ? "ja-JP" : "en-US")}/ff11/sfst02.pml");
+    public static Uri Address(PolRegion region, string? language = null) =>
+        new($"http://{Host}:{(region == PolRegion.Japan ? 51300 : 51304)}/pcd/sftp/{language ?? Language(region, null)}/ff11/sfst02.pml");
+
+    public static string Language(PolRegion region, int? viewerLanguage) => region switch
+    {
+        PolRegion.Japan => "ja-JP",
+        PolRegion.Europe => viewerLanguage switch { 2 => "en-GB", 3 => "fr-FR", 4 => "de-DE", _ => "en-US" },
+        _ => "en-US",
+    };
 
     public static string Text(PlaySwitchState state) => state.Status ?? CantPlay;
 
@@ -74,14 +82,15 @@ public static partial class PlaySwitch
 
     public static async Task<PlaySwitchState> AskAsync(PlaySwitchViewer viewer, CancellationToken ct, bool fresh = false)
     {
-        var address = Address(viewer.Region);
+        string language = Language(viewer.Region, viewer.Language);
+        var address = Address(viewer.Region, language);
         bool again;
         lock (Kept)
         {
             if (!fresh && Kept.TryGetValue(address, out var kept) && Now() - kept.At < Keep) return kept.State;
             again = !Asked.Add(address);
         }
-        var ask = new PlaySwitchAsk(address, address.Segments[3].TrimEnd('/'), "Ver." + (string.IsNullOrWhiteSpace(viewer.Version) ? ViewerBuild.CurrentVersion : viewer.Version), again);
+        var ask = new PlaySwitchAsk(address, language, "Ver." + (string.IsNullOrWhiteSpace(viewer.Version) ? ViewerBuild.CurrentVersion : viewer.Version), again, viewer.Region == PolRegion.Japan);
         PlaySwitchState state;
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(Limit);
@@ -136,7 +145,7 @@ public static partial class PlaySwitch
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, address);
         request.Headers.Host = address.Host;
-        request.Headers.TryAddWithoutValidation("User-Agent", "PlayOnline-PML-Viewer/1.00 [en] (Windows XP)");
+        request.Headers.TryAddWithoutValidation("User-Agent", $"PlayOnline-PML-Viewer/1.00 [{(ask.Japan ? "jp" : "en")}] (Windows XP)");
         request.Headers.TryAddWithoutValidation("X-POL-VIEWER-VERSION", ask.ViewerVersion);
         request.Headers.TryAddWithoutValidation("Accept", "text/x-playonline-pml, image/x-playonline-ang, image/png, image/jpeg, */*");
         request.Headers.TryAddWithoutValidation("Accept-Language", ask.Language);
@@ -145,7 +154,17 @@ public static partial class PlaySwitch
         if (ask.Again) request.Headers.TryAddWithoutValidation("Cache-Control", "no-cache");
         using var answer = await Http.SendAsync(request, ct).ConfigureAwait(false);
         answer.EnsureSuccessStatusCode();
-        return await answer.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        return Decode(await answer.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false), ask.Japan);
+    }
+
+    private static readonly Encoding StrictUtf8 = new UTF8Encoding(false, true);
+
+    // SE sends no charset: the en-US files start with a BOM, the ja-JP ones are plain Shift-JIS
+    private static string Decode(byte[] bytes, bool japan)
+    {
+        if (bytes is [0xEF, 0xBB, 0xBF, ..]) return Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3);
+        try { return StrictUtf8.GetString(bytes); }
+        catch (DecoderFallbackException) { return Encoding.GetEncoding(japan ? 932 : 1252).GetString(bytes); }
     }
 
     [GeneratedRegex("""<define\s(?:[^>"']|"[^"]*"|'[^']*')*>""", RegexOptions.IgnoreCase)]

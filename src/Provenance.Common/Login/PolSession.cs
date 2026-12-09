@@ -26,6 +26,7 @@ public sealed partial class PolSession : IDisposable
     private readonly object _gate = new();
     private HookLog? _hookLog;
     private int? _viewerLanguage;
+    public int? ViewerLanguage => _viewerLanguage;
     private bool _played;   // the held pol.exe is the game now, never kill it
     private ProcessStamp? _polStamp;
     private Process? _polProc;
