@@ -9,16 +9,22 @@ public sealed record PlaySwitchState(bool PlayOn, bool PatchOn, string? Status)
     public static readonly PlaySwitchState Open = new(true, true, null);
 }
 
+public sealed record PlaySwitchViewer(PolRegion Region, string? Version = null);
+
+internal sealed record PlaySwitchAsk(Uri Address, string Language, string ViewerVersion, bool Again);
+
 public static partial class PlaySwitch
 {
     public const string CantPlay = "You cannot play FINAL FANTASY XI. Check the current news for information.";
 
     private static readonly TimeSpan Keep = TimeSpan.FromSeconds(60);
-    private static readonly HttpClient Http = new(new SocketsHttpHandler { AllowAutoRedirect = false });
+    private const string Page = "http://wh000.pol.com/pml/game/ff11/index.pml?SC=0&PF=WIN";
     private static readonly Dictionary<Uri, (DateTime At, PlaySwitchState State)> Kept = new();
     private static readonly Dictionary<Uri, string> Said = new();
+    private static readonly HashSet<Uri> Asked = [];
 
-    internal static Func<Uri, CancellationToken, Task<string>> Fetch { get; set; } = FromSe;
+    internal static HttpClient Http { get; set; } = new(new SocketsHttpHandler { AllowAutoRedirect = false });
+    internal static Func<PlaySwitchAsk, CancellationToken, Task<string>> Fetch { get; set; } = FromSe;
     internal static Func<DateTime> Now { get; set; } = () => DateTime.UtcNow;
     internal static TimeSpan Limit { get; set; } = TimeSpan.FromSeconds(10);
 
@@ -66,15 +72,20 @@ public static partial class PlaySwitch
         return false;
     }
 
-    public static async Task<PlaySwitchState> AskAsync(PolRegion region, CancellationToken ct, bool fresh = false)
+    public static async Task<PlaySwitchState> AskAsync(PlaySwitchViewer viewer, CancellationToken ct, bool fresh = false)
     {
-        var address = Address(region);
+        var address = Address(viewer.Region);
+        bool again;
         lock (Kept)
+        {
             if (!fresh && Kept.TryGetValue(address, out var kept) && Now() - kept.At < Keep) return kept.State;
+            again = !Asked.Add(address);
+        }
+        var ask = new PlaySwitchAsk(address, address.Segments[3].TrimEnd('/'), "Ver." + (string.IsNullOrWhiteSpace(viewer.Version) ? ViewerBuild.CurrentVersion : viewer.Version), again);
         PlaySwitchState state;
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(Limit);
-        try { state = Read(await Fetch(address, limit.Token).ConfigureAwait(false)); }
+        try { state = Read(await Fetch(ask, limit.Token).ConfigureAwait(false)); }
         catch (Exception e) when (!ct.IsCancellationRequested && e is HttpRequestException or OperationCanceledException or IOException)
         {
             if (Changed(address, "no answer"))
@@ -98,24 +109,41 @@ public static partial class PlaySwitch
         }
     }
 
+    public static void NewLogin()
+    {
+        lock (Kept) Asked.Clear();
+    }
+
     internal static void Forget()
     {
         lock (Kept)
         {
             Kept.Clear();
             Said.Clear();
+            Asked.Clear();
         }
     }
 
-    // the viewer's own headers for this file. It sends no login with it
-    private static async Task<string> FromSe(Uri address, CancellationToken ct)
+    // the FFXI page includes anews.pml just before this file, both with the viewer's headers in its order and no login
+    internal static async Task<string> FromSe(PlaySwitchAsk ask, CancellationToken ct)
     {
-        using var ask = new HttpRequestMessage(HttpMethod.Get, address);
-        ask.Headers.Host = address.Host;
-        ask.Headers.TryAddWithoutValidation("User-Agent", "PlayOnline-PML-Viewer/1.00 [en] (Windows XP)");
-        ask.Headers.TryAddWithoutValidation("Accept", "text/x-playonline-pml, image/x-playonline-ang, image/png, image/jpeg, */*");
-        ask.Headers.TryAddWithoutValidation("Accept-Language", address.Segments[3].TrimEnd('/'));
-        using var answer = await Http.SendAsync(ask, ct).ConfigureAwait(false);
+        try { await GetAsync(new Uri(ask.Address, "anews.pml"), ask, ct).ConfigureAwait(false); }
+        catch (Exception e) when (!ct.IsCancellationRequested) { Log.Debug("PlayOnline's news file for the play switch didn't load ({Why:l})", e.Message); }
+        return await GetAsync(ask.Address, ask, ct).ConfigureAwait(false);
+    }
+
+    private static async Task<string> GetAsync(Uri address, PlaySwitchAsk ask, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, address);
+        request.Headers.Host = address.Host;
+        request.Headers.TryAddWithoutValidation("User-Agent", "PlayOnline-PML-Viewer/1.00 [en] (Windows XP)");
+        request.Headers.TryAddWithoutValidation("X-POL-VIEWER-VERSION", ask.ViewerVersion);
+        request.Headers.TryAddWithoutValidation("Accept", "text/x-playonline-pml, image/x-playonline-ang, image/png, image/jpeg, */*");
+        request.Headers.TryAddWithoutValidation("Accept-Language", ask.Language);
+        request.Headers.TryAddWithoutValidation("Connection", "Keep-Alive");
+        request.Headers.TryAddWithoutValidation("Referer", Page);
+        if (ask.Again) request.Headers.TryAddWithoutValidation("Cache-Control", "no-cache");
+        using var answer = await Http.SendAsync(request, ct).ConfigureAwait(false);
         answer.EnsureSuccessStatusCode();
         return await answer.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
     }

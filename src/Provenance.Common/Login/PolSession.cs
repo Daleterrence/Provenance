@@ -178,6 +178,7 @@ public sealed partial class PolSession : IDisposable
         _hookLog = null;
         _viewerLanguage = null;
         _played = false;
+        PlaySwitch.NewLogin();
         var ahead = TakeAhead(request.ProfileId, request.Options);
         if (request.Pol.Password.Length > HookExitText.MaxPolPasswordLength)
         {

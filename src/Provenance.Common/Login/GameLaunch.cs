@@ -106,7 +106,7 @@ public sealed class GameLaunch(PolSession pol, ISettingsService settings)
 
     public Task<PlaySwitchState> PlaySwitchAsync(CancellationToken ct, bool fresh = false) =>
         PlaySwitchSeam is { } seam ? seam(ct)
-        : GameFolders() is { } game ? PlaySwitch.AskAsync(game.Region, ct, fresh) : Task.FromResult(PlaySwitchState.Open);
+        : GameFolders() is { } game ? PlaySwitch.AskAsync(new(game.Region, ViewerBuild.Version(game.Viewer)), ct, fresh) : Task.FromResult(PlaySwitchState.Open);
 
     public async Task<GameUpdateResult> UpdateGameAsync(IProgress<PatchProgress>? progress, CancellationToken ct, GameCheck? known = null)
     {
