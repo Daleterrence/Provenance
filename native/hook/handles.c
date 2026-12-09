@@ -1,10 +1,12 @@
-enum { HOP_NONE, HOP_SWITCH, HOP_LINK, HOP_LINKALL, HOP_CREATE, HOP_DELETE, HOP_ORDER, HOP_FOLLOW };
+enum { HOP_NONE, HOP_SWITCH, HOP_LINKALL, HOP_CREATE, HOP_DELETE, HOP_CIDS, HOP_FOLLOW };
 static int g_hall[8], g_hall_n;
 static int g_in_hold;
 static int hold_writes_pending(void);
 static void handle_create(BYTE *b, char *p);
 static void handle_delete(BYTE *b, int slot, const pol_handle *h);
-static void handle_order(BYTE *b, char *p);
+static void handle_cids(BYTE *b, char *p);
+static void handle_cids_back(BYTE *b);
+static int handle_cids_kept(BYTE *b);
 static void handle_list_put_start(BYTE *b);
 static void handle_edit_undo(BYTE *b);
 static void handle_edit_done(BYTE *b, int r);
@@ -54,9 +56,8 @@ static void handles_undo(BYTE *b)
 {
     if (g_s.handle_op == HOP_LINKALL) {
         for (int i = 0; i < g_hall_n; i++) pc_unlink_content(b, g_hall[i], g_s.handle_slot);
-    } else if (g_s.handle_op == HOP_LINK) {
-        pc_unlink_content(b, g_s.handle_idx, g_s.handle_slot);
-        if (g_s.handle_from >= 0) pc_link_content(b, g_s.handle_idx, g_s.handle_from);
+    } else if (g_s.handle_op == HOP_CIDS) {
+        handle_cids_back(b);
     } else {
         handle_edit_undo(b);
     }
@@ -81,14 +82,13 @@ static void handles_put_done(BYTE *b, int r)
 {
     pol_chr c;
     DWORD f;
-    int linked;
+    int linked = 1;
     if (r != 1) {
         handles_undo(b);
         handles_done(requests_failed(r));
         return;
     }
-    f = peers_get_chr(b, g_s.handle_idx, &c) ? c.link : 0;
-    linked = (f & CHR_LINKED) && (int)CHR_HANDLE(f) == g_s.handle_slot;
+    if (g_s.handle_op == HOP_CIDS) linked = handle_cids_kept(b);
     for (int i = 0; g_s.handle_op == HOP_LINKALL && i < g_hall_n; i++) {
         f = peers_get_chr(b, g_hall[i], &c) ? c.link : 0;
         if (!(f & CHR_LINKED) || (int)CHR_HANDLE(f) != g_s.handle_slot) linked = 0;
@@ -137,7 +137,6 @@ static void handles_linkall(BYTE *b, int slot, const pol_handle *h, char *ix, ch
     g_s.handle_op = HOP_LINKALL;
     g_s.handle_slot = slot;
     g_s.handle_idx = idx[0];
-    g_s.handle_from = -1;
     memcpy(g_hall, idx, sizeof idx);
     g_hall_n = n;
     lstrcpyA(g_s.handle_state, "working");
@@ -148,33 +147,26 @@ static void handles_linkall(BYTE *b, int slot, const pol_handle *h, char *ix, ch
 
 static void handles_request(BYTE *b)
 {
-    char buf[2048], *p, *op, *tok, *sl, *hk, *ix, *ck, k[17];
+    char buf[4096], *p, *op, *tok, *sl, *hk, *ix, *ck, k[17];
     pol_handle h;
-    pol_chr c;
-    int slot, idx = -1, kind, cur, old = -1, r, n;
-    DWORD f;
+    int slot, kind, cur, n;
     if ((n = requests_take(REQ_HANDLE, buf, sizeof buf)) < 0) return;
     p = buf;
     op = requests_line(&p); tok = requests_line(&p);
     lstrcpynA(g_s.handle_token, tok, sizeof g_s.handle_token);
     kind = !lstrcmpA(op, "switch") ? HOP_SWITCH
-         : !lstrcmpA(op, "link") ? HOP_LINK
          : !lstrcmpA(op, "linkall") ? HOP_LINKALL
          : !lstrcmpA(op, "create") ? HOP_CREATE
          : !lstrcmpA(op, "delete") ? HOP_DELETE
-         : !lstrcmpA(op, "order") ? HOP_ORDER : 0;
+         : !lstrcmpA(op, "contentids") ? HOP_CIDS : 0;
     /* one that fills the buffer was cut short on the way in, and its last line can't be trusted */
     if (!kind || !tok[0] || n >= (int)sizeof buf - 1) { handle_fail("failed:bad request"); return; }
     if (!g_in_hold) { handle_fail("failed:not in hold"); return; }
     if (g_s.draining) { handle_fail("failed:draining"); return; }
     if (kind == HOP_CREATE) { handle_create(b, p); return; }
-    if (kind == HOP_ORDER) { handle_order(b, p); return; }
+    if (kind == HOP_CIDS) { handle_cids(b, p); return; }
     sl = requests_line(&p); hk = requests_line(&p); ix = requests_line(&p); ck = requests_line(&p);
-    if (!requests_parse_num(sl, 2, &slot) || slot > 63 ||
-        (kind == HOP_LINK && (!requests_parse_num(ix, 2, &idx) || idx > 63))) {
-        handle_fail("failed:bad request");
-        return;
-    }
+    if (!requests_parse_num(sl, 2, &slot) || slot > 63) { handle_fail("failed:bad request"); return; }
     if (!handle_get(b, slot, &h)) { handle_fail("failed:list changed"); return; }
     peers_hid_key(handle_hid(&h), k);
     if (lstrcmpA(k, hk) != 0) { handle_fail("failed:list changed"); return; }
@@ -197,35 +189,7 @@ static void handles_request(BYTE *b)
         if (handles_switching()) handles_writes_refuse();
         return;
     }
-    if (kind == HOP_LINKALL) { handles_linkall(b, slot, &h, ix, ck, p); return; }
-    if (!peers_get_chr(b, idx, &c) || c.title != 1) { handle_fail("failed:list changed"); return; }
-    if (!peers_chr_is(&c, ck)) { handle_fail("failed:list changed"); return; }
-    f = c.link;
-    if ((f & CHR_LINKED) && (int)CHR_HANDLE(f) == slot) { handle_fail("failed:already linked"); return; }
-    if (peers_handle_used(&h) >= 8) { handle_fail("failed:handle full"); return; }
-    /* polcore won't link one that's linked anywhere, so a move's an unlink first. One linked to a slot with no handle
-       can't be unlinked (-0x1c04), so it's left */
-    if (f & CHR_LINKED) {
-        pol_handle oh;
-        old = (int)CHR_HANDLE(f);
-        if (!handle_get(b, old, &oh)) { handle_fail("failed:orphan"); return; }
-        r = pc_unlink_content(b, idx, old);
-        if (r < 0) { handle_fail(requests_failed(r)); return; }
-    }
-    r = pc_link_content(b, idx, slot);
-    if (r < 0) {
-        if (old >= 0) pc_link_content(b, idx, old);
-        handle_fail(requests_failed(r));
-        return;
-    }
-    g_s.handle_op = HOP_LINK;
-    g_s.handle_slot = slot;
-    g_s.handle_idx = idx;
-    g_s.handle_from = old;
-    lstrcpyA(g_s.handle_state, "working");
-    base_log("handles: link content index %d to slot %d%s\r\n", idx, slot, old >= 0 ? " (moved)" : "");
-    g_snap_dirty = 1;
-    handles_put_start(b);
+    handles_linkall(b, slot, &h, ix, ck, p);
 }
 static void handles_pump(BYTE *b, int ctl)
 {
@@ -255,7 +219,7 @@ static void handles_pump(BYTE *b, int ctl)
         g_snap_dirty = 1;
         return;
     }
-    if (handles_list_edit() || g_s.handle_op == HOP_ORDER) { handle_edit_done(b, r); return; }
+    if (handles_list_edit()) { handle_edit_done(b, r); return; }
     if (g_s.handle_op != HOP_SWITCH) { handles_put_done(b, r); return; }
     if (r == 1) {
         handles_switched(b);
@@ -289,11 +253,10 @@ static void handles_json(BYTE *b, jw *w)
     DWORD f;
     jw_job(w, "handleJob", g_s.handle_token, g_s.handle_state);
     if (g_s.handle_op == HOP_SWITCH) jw_lit(w, "op", "switch");
-    else if (g_s.handle_op == HOP_LINK) jw_lit(w, "op", "link");
     else if (g_s.handle_op == HOP_LINKALL) jw_lit(w, "op", "linkall");
     else if (g_s.handle_op == HOP_CREATE) jw_lit(w, "op", "create");
     else if (g_s.handle_op == HOP_DELETE) jw_lit(w, "op", "delete");
-    else if (g_s.handle_op == HOP_ORDER) jw_lit(w, "op", "order");
+    else if (g_s.handle_op == HOP_CIDS) jw_lit(w, "op", "contentids");
     else if (g_s.handle_op == HOP_FOLLOW) jw_lit(w, "op", "follow");
     if (g_s.handle_unconfirmed) jw_bool(w, "unconfirmed", 1);
     jw_end(w);

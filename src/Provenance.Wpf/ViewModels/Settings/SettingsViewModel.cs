@@ -333,6 +333,7 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
 
     public void ShowTab(SettingsTab tab)
     {
+        if (ShownTab == SettingsTab.Handles && tab != SettingsTab.Handles) Handles.Left();
         ShownTab = tab;
         WatchBlocks(tab == SettingsTab.Backups);
         if (tab == SettingsTab.Game && !ShowingGame()) PickGameProfile();

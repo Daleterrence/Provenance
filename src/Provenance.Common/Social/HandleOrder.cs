@@ -2,6 +2,8 @@ namespace Provenance.Common.Social;
 
 public sealed record ContentIdOrder(PolContentId Record, int Order);
 
+public sealed record ContentIdChange(PolContentId Record, PolHandle? Handle, int? Order);
+
 public static class HandleOrder
 {
     // the viewer doesn't say how it breaks a tie, the index is my guess

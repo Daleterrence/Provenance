@@ -42,6 +42,7 @@ internal sealed class GameStart(IDialogs dialogs, IWindowManager windows, ISetti
             return;
         }
         if (!windows.ConfirmDropProfileEditor("Play", leaveSaving: true)) return;
+        main.Handles.SaveChanges();
         var playSwitch = await launch.PlaySwitchAsync(CancellationToken.None, fresh: true);
         main.Social.ApplyPlaySwitch(playSwitch);
         if (playSwitch is { PlayOn: false, PatchOn: false })
@@ -143,7 +144,7 @@ internal sealed class GameStart(IDialogs dialogs, IWindowManager windows, ISetti
             ask: text => dialogs.YesNo(PreLaunchLink.Title, text),
             failed: text => dialogs.Error(PreLaunchLink.Title, text),
             saying: text => main.ProgressText = text,
-            pageWaiting: () => main.Handles.Busy ? main.Handles.Note.Text : null,
+            pageWaiting: main.Handles.WaitForPlay,
             alive: SessionAliveForTest,
             read: _ => main.Social.Last);
     }

@@ -148,20 +148,18 @@ public static class SocialRequests
     public static bool SwitchHandle(int pid, string token, PolHandle handle) =>
         HookFiles.WriteRequest(pid, HookContract.Requests.Handle, "switch", token, handle.Slot, handle.Key);
 
-    public static bool LinkCharacter(int pid, string token, PolHandle handle, PolContentId content) =>
-        HookFiles.WriteRequest(pid, HookContract.Requests.Handle, "link", token, handle.Slot, handle.Key, content.Index, content.Key);
-
     public static bool CreateHandle(int pid, string token, string name) =>
         HookFiles.WriteRequest(pid, HookContract.Requests.Handle, "create", token, Pol(name));
 
     public static bool DeleteHandle(int pid, string token, PolHandle handle) =>
         HookFiles.WriteRequest(pid, HookContract.Requests.Handle, "delete", token, handle.Slot, handle.Key);
 
-    public static bool ReorderContentIds(int pid, string token, IReadOnlyList<ContentIdOrder> changes)
+    public static bool SaveContentIds(int pid, string token, IReadOnlyList<ContentIdChange> changes)
     {
-        if (changes.Count is 0 or > HandleList.MaxContentIdRecords) return false;
-        var lines = new List<object> { "order", token };
-        foreach (var c in changes) lines.AddRange([c.Record.Index, c.Record.Key, c.Order]);
+        if (changes.Count is 0 or > HandleList.MaxContentIdRecords || changes.Any(c => c.Handle is null && c.Order is null)) return false;
+        var lines = new List<object> { "contentids", token };
+        foreach (var c in changes)
+            lines.AddRange([c.Record.Index, c.Record.Key, c.Handle is { } h ? h.Slot : "", c.Handle?.Key ?? "", c.Order is { } o ? o : ""]);
         return HookFiles.WriteRequest(pid, HookContract.Requests.Handle, [.. lines]);
     }
 

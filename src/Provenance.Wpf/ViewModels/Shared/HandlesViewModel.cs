@@ -49,6 +49,7 @@ public partial class HandlesViewModel : ObservableObject
     private bool _wasReadOnly;
     private Action<string?>? _after;
     private List<string>? _draft;
+    private readonly Dictionary<string, int> _links = new();
     private string _draftFrom = "";
 
     public HandlesViewModel(IDialogs dialogs, Func<int?> pid, Func<int, ImageSource?>? picture = null, SessionState? session = null,
@@ -83,10 +84,11 @@ public partial class HandlesViewModel : ObservableObject
     public bool ReadOnlyLineShown => ReadOnly && !OffForGame;
     public string? OffTip => OffForGame ? ReadOnlyText : null;
     public bool Editable => LoggedIn && !ReadOnly && !Busy;
-    private bool CanChange => Editable && _draft is null;
+    private bool Drafting => _draft is not null || _links.Count > 0;
+    private bool CanChange => Editable && !Drafting;
     public bool CanCreate => CanChange;
-    public bool Ordering => _draft is not null && !(Busy && _op == HandleChange.Reorder);
-    public string OrderChangedText => HandleList.OrderChangedText;
+    public bool Ordering => Drafting && !(Busy && _op == HandleChange.Save);
+    public string DraftText => HandleList.DraftText;
     public string LoggedOutText => HandleList.LoggedOutText;
     public string AutoSwitchText => HandleList.AutoSwitchText;
     public string LimitText => HandleList.LimitText;
@@ -120,7 +122,7 @@ public partial class HandlesViewModel : ObservableObject
                                                  : "The PlayOnline session ended before Provenance could confirm the change.");
             After(Note.Text);
         }
-        if (_draft is not null && (!LoggedIn || readOnly != null)) ClearDraft();
+        if (Drafting && (!LoggedIn || readOnly != null)) ClearDraft();
         else if (Ordering && Characters(_snap) != _draftFrom)
         {
             ClearDraft();
@@ -145,7 +147,7 @@ public partial class HandlesViewModel : ObservableObject
             state = "timeout";
         }
         _watch.Forget();
-        if (_op == HandleChange.Reorder) ClearDraft();
+        if (_op == HandleChange.Save) ClearDraft();
         Note.Set(state == "saved" ? _doneText : HandleList.Failed(_op, state, _text), state != "saved");
         After(state == "saved" ? null : Note.Text);
     }
@@ -159,12 +161,12 @@ public partial class HandlesViewModel : ObservableObject
 
     private void Rebuild()
     {
-        var (groups, unlinked) = HandleList.Build(_snap, _draft);
+        var (groups, unlinked) = HandleList.Build(_snap, Drafting ? new HandleDraft(_draft, _links) : null);
         bool edit = CanChange, move = Editable;
         bool delete = edit && groups.Any(g => g.Handle.Active);
         var sig = $"{edit}/{move}|" + string.Join("|", groups.Select(g =>
                       $"{g.Handle.Slot}/{g.Handle.Name}/{g.Handle.Key}/{g.Handle.ProfilePictureId}/{g.Handle.Active}/{g.Full}/" +
-                      string.Join(",", g.Characters.Select(c => c.Record.Key + ":" + c.Label)))) +
+                      g.Used + "/" + string.Join(",", g.Characters.Select(c => c.Record.Key + ":" + c.Label)))) +
                   "|u:" + string.Join(",", unlinked.Select(c => c.Record.Key + ":" + c.Label + ":" + c.Orphan));
         if (sig == _signature) return;
         _signature = sig;
@@ -175,12 +177,12 @@ public partial class HandlesViewModel : ObservableObject
             HandleCharacterRow Character(HandleCharacter c)
             {
                 int at = named.Count > 1 ? named.IndexOf(c) : -1;
-                return new(c, g.Handle, edit) { ShowMoves = at >= 0, CanMoveUp = move && at > 0, CanMoveDown = move && at >= 0 && at < named.Count - 1 };
+                return new(c, g.Handle, move) { ShowMoves = at >= 0, CanMoveUp = move && at > 0, CanMoveDown = move && at >= 0 && at < named.Count - 1 };
             }
             Rows.Add(new HandleRow(g, _picture?.Invoke(g.Handle.ProfilePictureId), g.Characters.Select(Character).ToList(), edit) { CanDelete = delete });
         }
         Unlinked.Clear();
-        foreach (var c in unlinked) Unlinked.Add(new HandleCharacterRow(c, null, edit));
+        foreach (var c in unlinked) Unlinked.Add(new HandleCharacterRow(c, null, move));
         HasUnlinked = Unlinked.Count > 0;
     }
 
@@ -195,7 +197,7 @@ public partial class HandlesViewModel : ObservableObject
     {
         if (!_watch.Running) return;
         _watch.Forget();
-        if (_draft is not null) ClearDraft();
+        if (Drafting) ClearDraft();
         Busy = false;
         Note.Fail(HandleList.GameStartedText);
         After(Note.Text);
@@ -210,11 +212,13 @@ public partial class HandlesViewModel : ObservableObject
     private static IEnumerable<PolContentId> Ffxi(PolSocialSnapshot snap) =>
         HandleOrder.Listed(snap.ContentIds).Where(c => c.Type == ContentIdType.Ffxi);
 
-    private static string Characters(PolSocialSnapshot snap) => string.Join(",", Ffxi(snap).Select(c => $"{c.Key}:{c.Handle}:{c.Order}"));
+    private static string Characters(PolSocialSnapshot snap) =>
+        string.Join(",", Ffxi(snap).Select(c => $"{c.Key}:{c.Handle}:{c.Order}")) + "|" + string.Join(",", snap.Handles.Select(h => $"{h.Slot}:{h.Key}"));
 
     private void ClearDraft()
     {
         _draft = null;
+        _links.Clear();
         OnPropertyChanged(nameof(Ordering));
         OnPropertyChanged(nameof(CanCreate));
     }
@@ -236,7 +240,7 @@ public partial class HandlesViewModel : ObservableObject
         int from = keys.IndexOf(named[at]), to = keys.IndexOf(named[at + by]);
         if (from < 0 || to < 0) return;
         (keys[from], keys[to]) = (keys[to], keys[from]);
-        if (_draft is null) _draftFrom = Characters(_snap);
+        if (!Drafting) _draftFrom = Characters(_snap);
         _draft = keys.SequenceEqual(saved) ? null : keys;
         OnPropertyChanged(nameof(Ordering));
         OnPropertyChanged(nameof(CanCreate));
@@ -244,14 +248,19 @@ public partial class HandlesViewModel : ObservableObject
     }
 
     [RelayCommand]
-    public void SaveOrder()
+    public void SaveChanges()
     {
-        if (!Editable || _draft is not { } draft) return;
-        var changes = HandleOrder.Changes(_snap.ContentIds, draft);
+        if (!Editable || !Drafting) return;
+        var orders = _draft is { } draft ? HandleOrder.Changes(_snap.ContentIds, draft).ToDictionary(o => o.Record.Key, o => o.Order)
+                                          : new Dictionary<string, int>();
+        var changes = _snap.ContentIds.Where(c => _links.ContainsKey(c.Key) || orders.ContainsKey(c.Key))
+                           .Select(c => new ContentIdChange(c,
+                                                            _links.TryGetValue(c.Key, out var slot) ? _snap.Handles.FirstOrDefault(h => h.Slot == slot) : null,
+                                                            orders.TryGetValue(c.Key, out var order) ? order : null))
+                           .ToList();
         if (changes.Count > 0)
         {
-            Send(HandleChange.Reorder, (pid, token) => SocialRequests.ReorderContentIds(pid, token, changes),
-                 HandleList.Done(HandleChange.Reorder, "", ""));
+            Send(HandleChange.Save, (pid, token) => SocialRequests.SaveContentIds(pid, token, changes), HandleList.Done(HandleChange.Save, "", ""));
             OnPropertyChanged(nameof(Ordering));
             return;
         }
@@ -260,11 +269,17 @@ public partial class HandlesViewModel : ObservableObject
     }
 
     [RelayCommand]
-    public void CancelOrder()
+    public void CancelChanges()
     {
-        if (_draft is null || !Ordering) return;
+        if (!Drafting || !Ordering) return;
         ClearDraft();
         Rebuild();
+    }
+
+    public string? WaitForPlay()
+    {
+        if (Ordering) SaveChanges();
+        return Busy ? Note.Text : null;
     }
 
     [RelayCommand]
@@ -336,9 +351,12 @@ public partial class HandlesViewModel : ObservableObject
     public void Closed()
     {
         _open = false;
-        if (!Ordering) return;
-        ClearDraft();
-        Rebuild();
+        Left();
+    }
+
+    public void Left()
+    {
+        if (Ordering) SaveChanges();
     }
 
     public void OpenGroup(PolGroup group, Action open)
@@ -370,16 +388,19 @@ public partial class HandlesViewModel : ObservableObject
 
     public void Link(HandleCharacterRow c, HandleRow to)
     {
-        if (!c.CanLink || !CanChange || c.Handle?.Slot == to.Handle.Slot) return;
+        if (!c.CanLink || !Editable || c.Handle?.Slot == to.Handle.Slot) return;
         if (to.Full)
         {
             Note.Fail(HandleList.LimitText);
             return;
         }
-        var question = HandleList.LinkQuestion(c.Character, to.Handle, _snap.Handles);
-        if (!_dialogs.Confirm("Link", question, "LINK")) return;
-        Send(HandleChange.Link, (pid, token) => SocialRequests.LinkCharacter(pid, token, to.Handle, c.Character.Record),
-             HandleList.Done(HandleChange.Link, to.Name, c.Label));
+        if (!Drafting) _draftFrom = Characters(_snap);
+        var key = c.Character.Record.Key;
+        if (_snap.ContentIds.FirstOrDefault(x => x.Key == key)?.Handle == to.Handle.Slot) _links.Remove(key);
+        else _links[key] = to.Handle.Slot;
+        OnPropertyChanged(nameof(Ordering));
+        OnPropertyChanged(nameof(CanCreate));
+        Rebuild();
     }
 
     [RelayCommand]

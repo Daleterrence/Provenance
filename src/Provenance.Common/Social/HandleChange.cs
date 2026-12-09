@@ -1,3 +1,3 @@
 namespace Provenance.Common.Social;
 
-public enum HandleChange { Switch, Link, Create, Delete, Reorder }
+public enum HandleChange { Switch, Link, Create, Delete, Save }

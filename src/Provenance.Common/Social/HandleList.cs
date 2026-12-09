@@ -11,8 +11,11 @@ public sealed record HandleCharacter(PolContentId Record, string Label)
 
 public sealed record HandleGroup(PolHandle Handle, IReadOnlyList<HandleCharacter> Characters)
 {
-    public bool Full => Handle.ContentIds.Count >= HandleList.MaxContentIds;
+    public int Used { get; init; } = Handle.ContentIds.Count;
+    public bool Full => Used >= HandleList.MaxContentIds;
 }
+
+public sealed record HandleDraft(IReadOnlyList<string>? Order, IReadOnlyDictionary<string, int> Links);
 
 public readonly record struct ViewerLine(int Id, string Us, bool OwnEnglish = false);
 
@@ -34,7 +37,7 @@ public static class HandleList
         "A handle is a name on PlayOnline that other players can see. Use 1 to 15 English letters, numbers or symbols.";
     public const string DeleteTitle = "Delete Handle";
     public const string DeleteQuestion = "Are you sure you want to delete this handle? It will unlink your FINAL FANTASY XI characters.";
-    public const string OrderChangedText = "Character order changed. Save it to keep it.";
+    public const string DraftText = "Your changes aren't saved yet. They're saved when you leave this page.";
 
     public static string Say(ViewerLine line, Func<int, string, string>? text = null)
     {
@@ -59,18 +62,26 @@ public static class HandleList
     public static string Label(PolContentId c) => string.IsNullOrWhiteSpace(c.Name) ? "Content ID" : c.Name.Trim();
 
     public static (IReadOnlyList<HandleGroup> Handles, IReadOnlyList<HandleCharacter> Unlinked) Build(PolSocialSnapshot snap,
-                                                                                                     IReadOnlyList<string>? order = null)
+                                                                                                     HandleDraft? draft = null)
     {
         var ffxi = HandleOrder.Listed(snap.ContentIds).Where(c => c.Type == ContentIdType.Ffxi).ToList();
-        if (order is not null)
+        if (draft?.Order is { } order)
         {
             var place = order.Select((key, at) => (key, at)).ToDictionary(p => p.key, p => p.at);
             ffxi = [.. ffxi.OrderBy(c => place.GetValueOrDefault(c.Key, int.MaxValue))];
         }
+        var moved = draft?.Links ?? new Dictionary<string, int>();
+        var used = snap.Handles.ToDictionary(h => h.Slot, h => h.ContentIds.Count);
+        foreach (var c in ffxi.Where(c => moved.ContainsKey(c.Key)))
+        {
+            if (used.ContainsKey(c.Handle)) used[c.Handle]--;
+            if (used.ContainsKey(moved[c.Key])) used[moved[c.Key]]++;
+        }
+        ffxi = [.. ffxi.Select(c => moved.TryGetValue(c.Key, out var to) ? c with { Handle = to } : c)];
         var handles = snap.Handles.OrderBy(h => h.Order).ThenBy(h => h.Slot).ToList();
         var slots = handles.Select(h => h.Slot).ToHashSet();
         var groups = handles.Select(h => new HandleGroup(h,
-            ffxi.Where(c => c.Handle == h.Slot).Select(c => new HandleCharacter(c, Label(c))).ToList())).ToList();
+            ffxi.Where(c => c.Handle == h.Slot).Select(c => new HandleCharacter(c, Label(c))).ToList()) { Used = used[h.Slot] }).ToList();
         var unlinked = ffxi.Where(c => !slots.Contains(c.Handle))
                            .Select(c => new HandleCharacter(c, Label(c)) { Orphan = c.Handle >= 0 }).ToList();
         return (groups, unlinked);
@@ -86,17 +97,12 @@ public static class HandleList
     public static string SwitchQuestion(PolHandle h, bool inChatRoom = false) =>
         inChatRoom ? $"Make {h.Name} your active handle? You'll leave the chat room you're in." : $"Make {h.Name} your active handle?";
 
-    public static string LinkQuestion(HandleCharacter c, PolHandle to, IReadOnlyList<PolHandle> handles) =>
-        handles.FirstOrDefault(h => h.Slot == c.Record.Handle && h.Slot != to.Slot) is { } from
-            ? $"{c.Label} is linked to the handle {from.Name}. Link to the handle {to.Name} instead?"
-            : $"Link {c.Label} to the handle {to.Name}?";
-
     public static string Done(HandleChange op, string handle, string character) => op switch
     {
         HandleChange.Switch => $"{handle} is now your active handle.",
         HandleChange.Create => $"The handle {handle} was created.",
         HandleChange.Delete => $"The handle {handle} was deleted.",
-        HandleChange.Reorder => "Character order saved.",
+        HandleChange.Save => "Your changes were saved.",
         _ => $"{character} is now linked to the handle {handle}.",
     };
 
@@ -118,7 +124,7 @@ public static class HandleList
     // "timeout" is the app's own, the rest are the hook's. Codes are polcore's
     public static string Failed(HandleChange op, string state, Func<int, string, string>? text = null) =>
         op is HandleChange.Create or HandleChange.Delete && ListEditFailed(op, state, text) is { } words ? words
-        : op == HandleChange.Reorder && state == "failed:bad request" ? HookFailures.Handles.ListChanged
+        : op == HandleChange.Save && state == "failed:bad request" ? HookFailures.Handles.ListChanged
         : OtherFailed(op, state);
 
     private static string OtherFailed(HandleChange op, string state) => state switch
