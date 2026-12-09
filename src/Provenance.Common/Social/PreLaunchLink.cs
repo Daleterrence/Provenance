@@ -8,8 +8,10 @@ public enum PreLaunchResult { Play, Stop, ShowHandles }
 public sealed class PreLaunchLink
 {
     public const string Title = "Link Content ID";
-    public const string AskText = "There is a Content ID that is not linked to a handle.\nLink Content ID to the current active handle \"{0}\"?";
-    public const string FullText = "The handle \"{0}\" is already linked to 8 Content IDs.\nDisplay Handle List?";
+    public const string UnlinkedText = "There is a Content ID that is not linked to a handle.";
+    public const string AskText = UnlinkedText + "\nLink Content ID to the current active handle \"{0}\"?";
+    public const string FullStopText = "The handle \"{0}\" is already linked to 8 Content IDs.";
+    public const string FullText = FullStopText + "\nDisplay Handle List?";
     public const string ShowListText = "Display Handle List\nand link Content ID?";
     public const string SavingText = "Updating Content ID list...";
     public const string PageGaveUpText = "Your last handle change hasn't finished, so your characters couldn't be linked. Try again in a moment.";
@@ -19,14 +21,19 @@ public sealed class PreLaunchLink
     public static Plan? For(PolSocialSnapshot snap)
     {
         if (snap.Handles.FirstOrDefault(h => h.Active) is not { } active) return null;
-        var unlinked = snap.ContentIds.Where(c => c.Type == ContentIdType.Ffxi && c.Handle < 0).OrderBy(c => c.Index).ToList();
+        var unlinked = snap.ContentIds.Where(Unlinked).OrderBy(c => c.Index).ToList();
         if (unlinked.Count == 0) return null;
         int room = Math.Max(0, HandleList.MaxContentIds - active.ContentIds.Count);
         return new Plan(active, unlinked, unlinked.Take(room).ToList(), snap.Handles.Count > 1);
     }
 
-    public static string FailedText(string failure) => $"{failure}\n\nFINAL FANTASY XI wasn't started.";
+    private static bool Unlinked(PolContentId c) => c.Type == ContentIdType.Ffxi && c.Handle < 0;
 
+    public static bool AnyUnlinked(PolSocialSnapshot snap) => snap.ContentIds.Any(Unlinked);
+
+    public static string FailedText(string failure, bool inRun = false) => failure + (inRun ? " " : "\n\n") + "FINAL FANTASY XI wasn't started.";
+
+    public bool InRun { get; init; }
     public required Func<int?> Pid { get; init; }
     public required Func<string, bool> Ask { get; init; }
     public required Action<string> Failed { get; init; }
@@ -50,28 +57,30 @@ public sealed class PreLaunchLink
             if (page.Reached(Now()))
             {
                 if (Read(pid) is not { } now || For(now) is null) return PreLaunchResult.Play;
-                Failed(FailedText(PageGaveUpText));
-                return PreLaunchResult.Stop;
+                return Stop(PageGaveUpText);
             }
             Saying?.Invoke(note);
             await Delay(Tick);
         }
         if (Read(pid) is not { } snap || For(snap) is not { } plan) return PreLaunchResult.Play;
         if (plan.Ask && !Ask(string.Format(AskText, plan.Active.Name)))
-            return Ask(ShowListText) ? PreLaunchResult.ShowHandles : PreLaunchResult.Stop;
+            return InRun ? Stop(UnlinkedText) : Ask(ShowListText) ? PreLaunchResult.ShowHandles : PreLaunchResult.Stop;
         if (plan.Fit.Count > 0)
         {
             var (gone, failed) = await SaveAsync(pid, plan);
             if (gone) return PreLaunchResult.Play;
-            if (failed != null)
-            {
-                Failed(FailedText(failed));
-                return PreLaunchResult.Stop;
-            }
+            if (failed != null) return Stop(failed);
         }
         if (plan.Fit.Count < plan.Unlinked.Count && Alive(pid))
-            return Ask(string.Format(FullText, plan.Active.Name)) ? PreLaunchResult.ShowHandles : PreLaunchResult.Stop;
+            return InRun ? Stop(string.Format(FullStopText, plan.Active.Name))
+                 : Ask(string.Format(FullText, plan.Active.Name)) ? PreLaunchResult.ShowHandles : PreLaunchResult.Stop;
         return PreLaunchResult.Play;
+    }
+
+    private PreLaunchResult Stop(string why)
+    {
+        Failed(FailedText(why, InRun));
+        return PreLaunchResult.Stop;
     }
 
     private static string Failure(string state) =>

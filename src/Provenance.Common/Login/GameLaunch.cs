@@ -145,9 +145,10 @@ public sealed class GameLaunch(PolSession pol, ISettingsService settings)
     public Task<GoFullResult> GoFullAsync(CancellationToken ct) => GoFullSeam is { } seam ? seam(ct) : pol.GoFullAsync(ct);
 
     public Task<PreLaunchResult> LinkAsync(Func<string, bool> ask, Action<string> failed, Action<string> saying, Func<string?> pageWaiting,
-                                           Func<int, bool>? alive, Func<int, PolSocialSnapshot?> read) =>
+                                           Func<int, bool>? alive, Func<int, PolSocialSnapshot?> read, bool inRun = false) =>
         new PreLaunchLink
         {
+            InRun = inRun,
             Pid = () => pol.Pid,
             Ask = ask,
             Failed = failed,

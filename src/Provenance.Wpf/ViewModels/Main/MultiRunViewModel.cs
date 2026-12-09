@@ -401,6 +401,8 @@ public partial class MultiRunViewModel : ObservableObject, IMultiRunHost
         }
         if (!playSwitch.PlayOn) return await LetGo(AccountFailureKind.CantPlay, PlaySwitch.Text(playSwitch));
         if (token.IsCancellationRequested) return await Stopped();
+        if (await LinkForRunAsync(account, Pause, Kick, token) is { } notLinked)
+            return token.IsCancellationRequested ? await Stopped() : await LetGo(AccountFailureKind.Account, notLinked);
 
         await _launch.FinishWindowerUpdateAsync(_ => SetRunStatus($"{WindowerLauncher.FinishingUpdateText} {step}"), token);
         if (token.IsCancellationRequested) return await Stopped();
@@ -433,6 +435,30 @@ public partial class MultiRunViewModel : ObservableObject, IMultiRunHost
     }
 
     internal Func<int, TimeSpan, CancellationToken, Task<bool>> GameUp { get; set; } = GameWindow.WaitUntilUpAsync;
+
+    private async Task<string?> LinkForRunAsync(MultiRunAccount account, Action pause, Action kick, CancellationToken token)
+    {
+        PolSocialSnapshot? Now(int pid) => RunSnapshot ?? SocialSnapshotFiles.TryRead(pid);
+        if (_pol.Pid is not { } at || (SocialSnapshotFiles.TryRead(at) ?? RunSnapshot) is not { } snap || !PreLaunchLink.AnyUnlinked(snap)) return null;
+        var full = await _launch.GoFullAsync(token);
+        if (full.Code != 0) return full.Text ?? HookExitText.UnfinishedText;
+        if (full.Snapshot is { } loaded) RunSnapshot = loaded;
+        string? failed = null;
+        var result = await _launch.LinkAsync(
+            ask: text =>
+            {
+                pause();
+                try { return _dialogs.YesNo(PreLaunchLink.Title, text) && !token.IsCancellationRequested; }
+                finally { kick(); }
+            },
+            failed: text => failed = text,
+            saying: text => SetRunStatus($"{account.Name} is logged in. {text}"),
+            pageWaiting: () => null,
+            alive: null,
+            read: Now,
+            inRun: true);
+        return result == PreLaunchResult.Play ? null : failed ?? PreLaunchLink.FailedText(PreLaunchLink.UnlinkedText, inRun: true);
+    }
 
     private async Task HoldForGameAsync(MultiRunAccount account, CancellationToken token)
     {

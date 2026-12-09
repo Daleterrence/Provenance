@@ -169,7 +169,7 @@ internal sealed class LeanStartViewModel(IDialogs dialogs, IWindowManager window
         if (PolAccountNotices.For(snap.Notice, settings.RegionOrDefault, snap.NoticeDays) is { } notice)
             return Told(() => dialogs.Info(NoticeTitle, $"{notice.Text} ({notice.Code})"));
         if (AccountRules.PlayGateFailure(snap) is { } gate) return Told(() => dialogs.Error(CantStart, gate.Text));
-        if (_madeHandle || snap.ContentIds.Any(c => c.Type == ContentIdType.Ffxi && c.Handle < 0)) return PlayAsync;
+        if (_madeHandle || PreLaunchLink.AnyUnlinked(snap)) return PlayAsync;
         return null;
     }
 
