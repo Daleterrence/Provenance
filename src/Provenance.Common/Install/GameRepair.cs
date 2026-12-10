@@ -57,6 +57,8 @@ public sealed class GameRepair(MirrorClient client, string region)
 
     public string? StagingDir { get; init; }
 
+    public MsiPackage.Sandbox? Sandbox { get; init; }
+
     public Action<string>? Status { get; init; }
 
     public Action? Changing { get; init; }
@@ -169,7 +171,7 @@ public sealed class GameRepair(MirrorClient client, string region)
             var r = await Task.Run(() =>
             {
                 using var pkg = new MsiPackage(p.Msi);
-                return pkg.Apply(installRoot, p.Properties, null, ct, uninstall: p.Uninstall, payloadInPlace: true, keepExisting: true);
+                return pkg.Apply(installRoot, p.Properties, null, ct, sandbox: Sandbox, uninstall: p.Uninstall, payloadInPlace: true, keepExisting: true, product: p.Game);
             }, ct);
             Say($"{p.Name} put back what was missing or wrong: {r.RegistryValues} registry values, {r.Classes} COM classes, " +
                         $"{r.ProgIds} ProgIDs, {r.TypeLibs} type libraries, uninstall entry: {r.Uninstall}");
@@ -257,14 +259,14 @@ public sealed class GameRepair(MirrorClient client, string region)
         throw Shown.Mark(new IOException($"{failed.Count} {(failed.Count == 1 ? "file" : "files")} couldn't be repaired: {names}. Run the repair again."));
     }
 
-    private sealed record Package(string Name, string Msi, Dictionary<string, string> Properties, MsiPackage.UninstallSetup Uninstall);
+    private sealed record Package(string Name, GameProduct Game, string Msi, Dictionary<string, string> Properties, MsiPackage.UninstallSetup Uninstall);
 
     private async Task<(List<Package> Packages, bool InstallDirectX)> PrepareAsync(RepairPlan plan, PatchProduct[] products,
         string installRoot, IProgress<ByteProgress>? progress, CancellationToken ct)
     {
         if (StagingDir is null) throw new InvalidOperationException("GameRepair.StagingDir is not set.");
         bool installDirectX = plan.DirectXMissing;
-        if (!installDirectX && GameProduct.All.All(g => InstalledByWindowsInstaller(g.ProductCode(Region))))
+        if (!installDirectX && GameProduct.All.All(g => g.WindowsInstallerCode(Region, InstalledByWindowsInstaller) is not null))
         {
             Say("the installer data isn't needed: Windows Installer has both products");
             return ([], false);
@@ -272,14 +274,27 @@ public sealed class GameRepair(MirrorClient client, string region)
         var install = new InstallFromMirror(client, region, "Repair", LogEventLevel.Information);
         Status?.Invoke("Downloading the installer data...");
         var bytes = progress is null ? null : new InlineProgress<InstallProgress>(p => { if (p is { Download: true, Fraction: >= 0 }) progress.Report(new ByteProgress(p.DoneBytes, p.TotalBytes)); });
-        var data = await install.FetchInstallDataAsync(StagingDir,
-                       installDirectX ? null : e => !e.Path.StartsWith("redist/", StringComparison.OrdinalIgnoreCase), bytes, ct)
-                   ?? throw new MirrorUnusableException(install.SkipReason ?? "the mirror has no install data", []);
+        async Task<InstallData> Fetch(string? slug) =>
+            await install.FetchInstallDataAsync(StagingDir,
+                installDirectX ? null : e => !e.Path.StartsWith("redist/", StringComparison.OrdinalIgnoreCase), bytes, ct, slug)
+            ?? throw new MirrorUnusableException(install.SkipReason ?? "the mirror has no install data", []);
+        var data = await Fetch(null);
+
+        string? Recorded(GameProduct game) => game.CodesFor(Region).FirstOrDefault(c => UninstallRecord.Exists(c, Sandbox));
+        string? CodeOf(InstallData d, GameProduct game) { using var pkg = new MsiPackage(d.MsiFor(game)); return pkg.ProductCode; }
+        bool Other(InstallData d, GameProduct game) => game.WindowsInstallerCode(Region, InstalledByWindowsInstaller) is null
+            && Recorded(game) is { } code && !code.Equals(CodeOf(d, game), StringComparison.OrdinalIgnoreCase);
+        if (GameProduct.All.Any(g => Other(data, g)) && InstallFromMirror.OtherSlug(data.Pointer, data.Slug) is { } otherSlug)
+        {
+            Say($"the mirror's {data.Slug} install data is from the other installer, getting {otherSlug} instead");
+            Directory.Delete(StagingDir, true);
+            data = await Fetch(otherSlug);
+        }
 
         var packages = new List<Package>();
         foreach (var game in GameProduct.All)
         {
-            var (slug, name, productCode) = (game.Slug, game.Name, game.ProductCode(Region));
+            var (slug, name) = (game.Slug, game.Name);
             var product = products.Single(p => p.Game == game);
             var msi = data.MsiFor(game);
             if (InstallFromMirror.ReadPackage(msi, installRoot, game, out var folder, out var targets) is { } unusable)
@@ -289,21 +304,28 @@ public sealed class GameRepair(MirrorClient client, string region)
                 Say($"{name} is not checked: its package installs to {folder}, the install is in {product.Folder}");
                 continue;
             }
-            if (InstalledByWindowsInstaller(productCode))
+            if (game.WindowsInstallerCode(Region, InstalledByWindowsInstaller) is { } productCode)
             {
                 Say($"{name} is not checked: Windows Installer has product {productCode}");
                 continue;
             }
+            // the other installer's package would add a second uninstall entry and its own shortcuts
+            if (Other(data, game))
+            {
+                Say($"{name}'s setup in Windows is not checked: it was installed as {Recorded(game)}, the mirror's install data has {CodeOf(data, game)}");
+                continue;
+            }
             var coming = new HashSet<string>(WorkOf(plan, slug).Select(e => MirrorDownloads.SafePath(product.Folder, e.Path)).Concat(OwnedPaths(plan, product)),
                                              StringComparer.OrdinalIgnoreCase);
-            if (targets.FirstOrDefault(t => !coming.Contains(Path.GetFullPath(t)) && !File.Exists(t)) is { } absent)
+            if (targets.FirstOrDefault(t => !coming.Contains(Path.GetFullPath(t)) && !File.Exists(t)
+                    && !(PathInside.IsUnder(product.Folder, t) && game.PlayersOwn(Path.GetRelativePath(product.Folder, t)))) is { } absent)
             {
                 var rel = PathInside.IsUnder(product.Folder, absent) ? Path.GetRelativePath(product.Folder, absent).Replace('\\', '/') : absent;
                 throw new MirrorUnusableException(
                     $"the {name} installer needs {rel}, which is missing, and the mirror's {slug} index {plan.Indexes[slug].Version} does not list it", [rel]);
             }
             var (props, uninstall) = GameInstaller.DirectApplySetup(msi, installRoot, game, Region);
-            packages.Add(new Package(name, msi, props, uninstall));
+            packages.Add(new Package(name, game, msi, props, uninstall));
         }
         return (packages, installDirectX);
     }

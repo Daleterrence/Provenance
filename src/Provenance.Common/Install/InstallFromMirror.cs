@@ -12,7 +12,7 @@ namespace Provenance.Common.Install;
 
 public sealed record StagedProduct(string Slug, PatchProduct Product, string Version, bool Current);
 
-internal sealed record InstallData(MirrorPointer Pointer, string Version, string ViewerMsi, string FfxiMsi)
+internal sealed record InstallData(MirrorPointer Pointer, string Slug, string Version, string ViewerMsi, string FfxiMsi)
 {
     public string MsiFor(GameProduct product) => product == GameProduct.Viewer ? ViewerMsi : FfxiMsi;
 }
@@ -22,7 +22,8 @@ public sealed class InstallFromMirror(MirrorClient client, string region, string
 {
     private void Say(string line) => Log.Write(logLevel, "{Source}: {Message}", logName, line);
 
-    private const string InstallSlug = "install";
+    // released apps read "install", which keeps the old installer's data
+    private static readonly string[] InstallSlugs = ["install2", "install"];
     private const string PrepareStage = "Preparing";
     public const string PrepareText = "Getting the download ready...";
     public const string DownloadText = "";
@@ -66,7 +67,7 @@ public sealed class InstallFromMirror(MirrorClient client, string region, string
                 if (!File.Exists(Path.Combine(folder, product.KeyFile)))
                     return Skip<string>($"{name} is registered in {registered}, but {product.KeyFile} is missing there");
             }
-            else if (InstalledByWindowsInstaller(product.ProductCode(Region)))
+            else if (product.WindowsInstallerCode(Region, InstalledByWindowsInstaller) is not null)
                 return Skip<string>($"{name} is installed with Windows Installer, but its install folder is not registered");
             folders[i] = folder;
         }
@@ -95,7 +96,7 @@ public sealed class InstallFromMirror(MirrorClient client, string region, string
             }
             if (products[i] == GameProduct.Game && index.Version == server) GameIndex = index;
             if (MirrorDownloads.Unusable(folders[i], index) is { } unsafePath) return Skip<string>(unsafePath);
-            if (Unlisted(folders[i], targets[i], index) is { } unlisted)
+            if (Unlisted(products[i], folders[i], targets[i], index) is { } unlisted)
             {
                 var reason = $"the {slug} index {index.Version} does not list {unlisted}, which the {name} package installs";
                 Say(reason);
@@ -118,15 +119,16 @@ public sealed class InstallFromMirror(MirrorClient client, string region, string
     }
 
     internal async Task<InstallData?> FetchInstallDataAsync(string stagingDir, Func<MirrorEntry, bool>? include,
-                                                            IProgress<InstallProgress>? progress, CancellationToken ct)
+                                                            IProgress<InstallProgress>? progress, CancellationToken ct, string? slug = null)
     {
         SkipReason = null;
         progress?.Report(new InstallProgress(PrepareStage, PrepareText, -1, 0, 0));
         var pointer = await client.GetPointerAsync(region, ct);
         if (pointer is null) return Skip<InstallData>($"the mirror has no valid pointer for {region}");
-        if (!pointer.Versions.TryGetValue(InstallSlug, out var installVersion))
+        if ((slug ?? InstallSlugs.FirstOrDefault(pointer.Versions.ContainsKey)) is not { } installSlug || !pointer.Versions.ContainsKey(installSlug))
             return Skip<InstallData>("the mirror pointer names no install data");
-        var installIndex = await client.GetIndexAsync(region, InstallSlug, installVersion, ct);
+        var installVersion = pointer.Versions[installSlug];
+        var installIndex = await client.GetIndexAsync(region, installSlug, installVersion, ct);
         if (installIndex is null) return Skip<InstallData>($"the install index {installVersion} is missing or failed verification");
         if (MirrorDownloads.Unusable(stagingDir, installIndex) is { } bad) return Skip<InstallData>(bad);
         if (include is not null) installIndex = installIndex with { Files = installIndex.Files.Where(include).ToList() };
@@ -135,10 +137,13 @@ public sealed class InstallFromMirror(MirrorClient client, string region, string
         try
         {
             var (viewerMsi, ffxiMsi) = GameInstaller.FindPackages(stagingDir);
-            return new InstallData(pointer, installVersion, viewerMsi, ffxiMsi);
+            return new InstallData(pointer, installSlug, installVersion, viewerMsi, ffxiMsi);
         }
         catch (FileNotFoundException ex) { return Skip<InstallData>($"the install data {installVersion} is unusable: {ex.Message}"); }
     }
+
+    internal static string? OtherSlug(MirrorPointer pointer, string slug) =>
+        InstallSlugs.FirstOrDefault(s => s != slug && pointer.Versions.ContainsKey(s));
 
     internal static string? ReadPackage(string msi, string installRoot, GameProduct product, out string folder, out List<string> targets)
     {
@@ -161,14 +166,14 @@ public sealed class InstallFromMirror(MirrorClient client, string region, string
         return null;
     }
 
-    private static string? Unlisted(string folder, IEnumerable<string> targets, MirrorIndex index)
+    private static string? Unlisted(GameProduct product, string folder, IEnumerable<string> targets, MirrorIndex index)
     {
         var listed = new HashSet<string>(index.Files.Select(f => f.Path), StringComparer.OrdinalIgnoreCase);
         foreach (var t in targets)
         {
             if (!PathInside.IsUnder(folder, t)) return t;
             var rel = Path.GetRelativePath(folder, t).Replace('\\', '/');
-            if (!listed.Contains(rel)) return rel;
+            if (!listed.Contains(rel) && !product.PlayersOwn(rel)) return rel;
         }
         return null;
     }
