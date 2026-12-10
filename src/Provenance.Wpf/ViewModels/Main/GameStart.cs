@@ -29,7 +29,11 @@ internal sealed class GameStart(IDialogs dialogs, IWindowManager windows, ISetti
     internal async Task PlayWithAsync(GameCheck? known)
     {
         _knownCheck = known;
-        try { if (main.PlayCommand.CanExecute(null)) await main.PlayCommand.ExecuteAsync(null); }
+        try
+        {
+            if (main.Social.ShowRefresh) await PlayAsync();
+            else if (main.PlayCommand.CanExecute(null)) await main.PlayCommand.ExecuteAsync(null);
+        }
         finally { _knownCheck = null; }
     }
 
@@ -57,6 +61,7 @@ internal sealed class GameStart(IDialogs dialogs, IWindowManager windows, ISetti
         }
         if (!playSwitch.PlayOn)
         {
+            main.Social.UpdatedThisLogin = true;
             links.SetPhase(SessionPhase.LoggedIn);
             dialogs.Error("Can't start FINAL FANTASY XI", PlaySwitch.Text(playSwitch));
             return;

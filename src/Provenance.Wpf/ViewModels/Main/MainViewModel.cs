@@ -35,7 +35,7 @@ public partial class MainViewModel : ObservableObject
     private readonly AvatarService _avatars;
     private readonly FeedService _feeds;
     private readonly GameLaunch _launch;
-    private readonly DispatcherTimer _socialPoll, _elapsedTimer, _listPoll, _playSwitchPoll;
+    private readonly DispatcherTimer _socialPoll, _elapsedTimer, _listPoll, _playSwitchPoll, _refreshHold;
 
     internal bool SocialPolling { get => _socialPoll.IsEnabled; set => _socialPoll.IsEnabled = value; }
     internal bool ListPolling => _listPoll.IsEnabled;
@@ -88,6 +88,8 @@ public partial class MainViewModel : ObservableObject
         _listPoll.Tick += (_, _) => LobbyList.Take(settings);
         _playSwitchPoll = new DispatcherTimer { Interval = TimeSpan.FromMinutes(5) };
         _playSwitchPoll.Tick += async (_, _) => await CheckPlaySwitchAsync();
+        _refreshHold = new DispatcherTimer { Interval = RefreshHeld };
+        _refreshHold.Tick += (_, _) => EndRefreshHold();
         GameStart = new GameStart(dialogs, windows, settings, pol, _launch, this,
             new GameStartLinks(SetPhase, BeginCancellable, EndCancellable, ResetProgress, OnProgress, () => OpenSettingsAt(SettingsTab.Handles),
                                () => RequestHide?.Invoke(), () => RequestShow?.Invoke(), why => RequestExit?.Invoke(why)));
@@ -206,7 +208,35 @@ public partial class MainViewModel : ObservableObject
 
     internal TimeSpan PlaySwitchEvery => _playSwitchPoll.Interval;
     internal bool PlaySwitchTimerOn => _playSwitchPoll.IsEnabled;
+    internal DateTime? PlaySwitchTimerFrom { get; private set; }
     internal DateTime? PlaySwitchAnsweredAt { get; private set; }
+    internal Func<DateTime> Clock { get; set; } = () => DateTime.UtcNow;
+    internal TimeSpan JoinWait { get; set; } = TimeSpan.FromSeconds(10);
+    internal bool RefreshHoldOn => _refreshHold.IsEnabled;
+    internal bool RefreshLocked => _asking is not null || HeldFor() > TimeSpan.Zero;
+    private static readonly TimeSpan RefreshHeld = TimeSpan.FromSeconds(60);
+    private Task<PlaySwitchState>? _asking;
+
+    private TimeSpan HeldFor() => PlaySwitchAnsweredAt is { } at ? RefreshHeld - (Clock() - at) : TimeSpan.Zero;
+
+    internal void EndRefreshHold()
+    {
+        _refreshHold.Stop();
+        if (HeldFor() is var left && left > TimeSpan.Zero)
+        {
+            _refreshHold.Interval = left + TimeSpan.FromMilliseconds(20);
+            _refreshHold.Start();
+            return;
+        }
+        OnPropertyChanged(nameof(PlayEnabled));
+    }
+
+    private async Task RefreshPlaySwitchAsync()
+    {
+        if (RefreshLocked) return;
+        try { await AskPlaySwitchAsync(fresh: true, background: false); }
+        catch (Exception ex) { Log.Warning(ex, "Couldn't check whether Play is switched on"); }
+    }
 
     internal async Task CheckPlaySwitchAsync(bool fresh = true)
     {
@@ -214,16 +244,37 @@ public partial class MainViewModel : ObservableObject
         catch (Exception ex) { Log.Warning(ex, "Couldn't check whether Play is switched on"); }
     }
 
-    // the viewer's page reloads 5 minutes after its last load, so any answer restarts the wait
     internal async Task<PlaySwitchState> AskPlaySwitchAsync(bool fresh, bool background)
+    {
+        if (_asking is { } going)
+        {
+            if (background || await Task.WhenAny(going, Task.Delay(JoinWait)) == going) return await going;
+            return PlaySwitchState.Open;
+        }
+        var ask = AskNowAsync(fresh, background);
+        _asking = ask.IsCompleted ? null : ask;
+        OnPropertyChanged(nameof(PlayEnabled));
+        try { return await ask; }
+        finally
+        {
+            if (_asking == ask) _asking = null;
+            OnPropertyChanged(nameof(PlayEnabled));
+        }
+    }
+
+    private async Task<PlaySwitchState> AskNowAsync(bool fresh, bool background)
     {
         var state = await _launch.PlaySwitchAsync(CancellationToken.None, fresh, background);
         Social.ApplyPlaySwitch(state);
-        PlaySwitchAnsweredAt = DateTime.UtcNow;
+        PlaySwitchAnsweredAt = Clock();
+        _refreshHold.Stop();
+        _refreshHold.Interval = RefreshHeld;
+        _refreshHold.Start();
         if (_playSwitchPoll.IsEnabled)
         {
             _playSwitchPoll.Stop();
             _playSwitchPoll.Start();
+            PlaySwitchTimerFrom = PlaySwitchAnsweredAt;
         }
         return state;
     }
@@ -239,8 +290,10 @@ public partial class MainViewModel : ObservableObject
         Session.Set(next);
         PlayPlatform.Changed();
         _listPoll.IsEnabled = next is SessionPhase.InGame or SessionPhase.MultiRun;
+        if (next == SessionPhase.LoggedIn && !_playSwitchPoll.IsEnabled) PlaySwitchTimerFrom = Clock();
         _playSwitchPoll.IsEnabled = next == SessionPhase.LoggedIn;
-        if (next == SessionPhase.LoggedIn && from != SessionPhase.LoggedIn) _ = CheckPlaySwitchAsync(fresh: false);
+        if (next == SessionPhase.LoggingIn) PlaySwitchAnsweredAt = null;
+        if (next == SessionPhase.LoggedIn && from != SessionPhase.LoggedIn && HeldFor() <= TimeSpan.Zero) _ = CheckPlaySwitchAsync(fresh: false);
         switch (next)
         {
             case SessionPhase.LoggedIn:
@@ -564,9 +617,9 @@ public partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(FriendsWaiting));
     }
 
-    public string PlayText => GameOpen ? "GAME OPEN" : Social.UpdateOnly ? "UPDATE" : "PLAY";
+    public string PlayText => GameOpen ? "GAME OPEN" : Social.ShowRefresh ? "REFRESH" : Social.UpdateOnly ? "UPDATE" : "PLAY";
     public string PlayName => GameOpen ? "Game open" : "Play";
-    public bool PlayEnabled => Social.CanPlay && !GameOpen && !UpdatingNow;
+    public bool PlayEnabled => (Social.ShowRefresh ? !RefreshLocked : Social.CanPlay) && !GameOpen && !UpdatingNow;
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowLaunchCard), nameof(ShowFriendsCard))] private bool _gameUp;
 
@@ -1041,7 +1094,7 @@ public partial class MainViewModel : ObservableObject
             RaiseExit(CommandLineDidntGetIn);
             return;
         }
-        if (startAfter && PlayCommand.CanExecute(null)) await PlayCommand.ExecuteAsync(null);
+        if (startAfter && PlayCommand.CanExecute(null)) await (Social.ShowRefresh ? GameStart.PlayAsync() : PlayCommand.ExecuteAsync(null));
         if (lean && loggedIn) await Lean.FollowUpAsync();
     }
 
@@ -1095,7 +1148,7 @@ public partial class MainViewModel : ObservableObject
         });
 
     [RelayCommand]
-    private Task PlayAsync() => UpdatingNow ? Task.CompletedTask : GameStart.PlayAsync();
+    private Task PlayAsync() => UpdatingNow ? Task.CompletedTask : Social.ShowRefresh ? RefreshPlaySwitchAsync() : GameStart.PlayAsync();
 
     internal GameStart GameStart { get; }
 

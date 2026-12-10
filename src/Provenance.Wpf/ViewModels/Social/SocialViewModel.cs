@@ -123,11 +123,23 @@ public partial class SocialViewModel : ObservableObject, ISocialSession
     public bool HasUnread => UnreadCount > 0;
     public int NotificationCount => LoggedIn ? NotificationBadge.Count(UnreadCount, PendingAnswers) : 0;
     public bool HasPendingAnswers => PendingAnswers > 0;
-    public bool CanPlay => AccountBlock is null && (_playSwitch.PlayOn || _playSwitch.PatchOn);
+    public bool CanPlay => AccountBlock is null && (_playSwitch.PlayOn || _playSwitch.PatchOn && !UpdatedThisLogin);
 
     internal string? AccountBlock { get; private set; }
-    internal bool UpdateOnly => AccountBlock is null && _playSwitch is { PlayOn: false, PatchOn: true };
+    internal bool UpdateOnly => AccountBlock is null && _playSwitch is { PlayOn: false, PatchOn: true } && !UpdatedThisLogin;
+    internal bool ShowRefresh => AccountBlock is null && !_playSwitch.PlayOn && (!_playSwitch.PatchOn || UpdatedThisLogin);
     private PlaySwitchState _playSwitch = PlaySwitchState.Open;
+    private bool _updatedThisLogin;
+
+    internal bool UpdatedThisLogin
+    {
+        get => _updatedThisLogin;
+        set
+        {
+            _updatedThisLogin = value;
+            ShowPlayBlock();
+        }
+    }
 
     internal void ApplyPlaySwitch(PlaySwitchState state)
     {
@@ -691,6 +703,7 @@ public partial class SocialViewModel : ObservableObject, ISocialSession
         _readFailuresTold.Clear();
         _systemShown = 0;
         _playSwitch = PlaySwitchState.Open;
+        _updatedThisLogin = false;
         ShowPlayBlock();
         _goingOnline = false;
         OnlineFailed = false;
