@@ -14,6 +14,18 @@ internal static class Cabinet
     [DllImport("cabinet.dll", CallingConvention = CallingConvention.Cdecl)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool FDIDestroy(IntPtr hfdi);
+
+    [DllImport("cabinet.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool CreateDecompressor(uint algorithm, IntPtr allocationRoutines, out IntPtr handle);
+
+    [DllImport("cabinet.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool Decompress(IntPtr handle, byte[] compressed, nint compressedSize, byte[] buffer, nint bufferSize, out nint size);
+
+    [DllImport("cabinet.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool CloseDecompressor(IntPtr handle);
 }
 
 [StructLayout(LayoutKind.Sequential)]

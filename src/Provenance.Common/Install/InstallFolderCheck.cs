@@ -5,6 +5,18 @@ namespace Provenance.Common.Install;
 
 public static class InstallFolderCheck
 {
+    public static string? PathProblem(string installFolder)
+    {
+        if (installFolder.Any(c => c > 0x7f))
+            return "The install folder can't have accented letters or other non-English characters in it. Choose another folder.";
+        var full = Path.GetFullPath(installFolder).TrimEnd('\\', '/');
+        if (PathInside.Contains(AppPaths.Windows, full))
+            return "The install folder can't be in the Windows folder. Choose another folder.";
+        if (full.Length == 2 && full[1] == ':')
+            return $"The install folder can't be the drive itself ({full}\\). Choose a folder on it, such as {full}\\PlayOnline.";
+        return null;
+    }
+
     public static string? OtherVersionIn(string installFolder, PolRegion region, Func<PolRegion, GameProduct, string?> registered,
                                            Func<string, bool>? fileExists = null)
     {

@@ -16,7 +16,27 @@ public sealed class MsiPackage : IDisposable
 
     public MsiPackage(string path) => _db = new MsiDatabase(path);
 
+    public string? ProductCode => UninstallRecord.ProductCode(_db);
+
     public void Dispose() => _db.Dispose();
+
+    public enum PackageKind { Old, New }
+
+    private PackageKind? _kind;
+
+    public PackageKind Kind => _kind ??=
+        _db.Query("SELECT `Directory` FROM `Directory`").Any(r => r[0] == "POL_BASE_DIR") ? PackageKind.New : PackageKind.Old;
+
+    private string BaseFolder => Kind == PackageKind.New ? "POL_BASE_DIR" : "INSTALLDIR";
+
+    private Dictionary<string, string> BaseProps(string installDir) => new(StringComparer.Ordinal) { [BaseFolder] = installDir.TrimEnd('\\') + "\\" };
+
+    // SE's new packages make their desktop shortcut from a custom action on the last page of their setup
+    private static readonly (string NameProperty, string Flag, string Exe)[] DesktopShortcuts =
+    [
+        ("POL_SHORTCUT_NAME", "POL_CREATE_DESKTOP_SHORTCUT", "pol.exe"),
+        ("FFXI_SHORTCUT_NAME", "FFXI_CREATE_DESKTOP_SHORTCUT", "polboot.exe"),
+    ];
 
     private static readonly HashSet<string> Known = new(StringComparer.Ordinal)
     {
@@ -28,7 +48,11 @@ public sealed class MsiPackage : IDisposable
         "ActionText", "Upgrade",
     };
 
-    private static readonly HashSet<string> KnownActions = new(StringComparer.Ordinal) { "SetNEEDDIRECTPLAY", "EnableDirectPlay" };
+    private static readonly HashSet<string> KnownActions = new(StringComparer.Ordinal)
+    {
+        "SetNEEDDIRECTPLAY", "EnableDirectPlay",
+        "ResolvePolBaseDir", "NormalizeInstallFolder", "ValidateInstallPathExec", "RemoveDesktopShortcut_SetData", "RemoveDesktopShortcut",
+    };
 
     private static readonly HashSet<string> KnownRoots = new(StringComparer.Ordinal)
     {
@@ -50,9 +74,7 @@ public sealed class MsiPackage : IDisposable
     {
         foreach (var t in _db.Query("SELECT `Name` FROM `_Tables`").Select(r => r[0]))
             if (!Known.Contains(t) && _db.Query($"SELECT * FROM `{t}`").Count > 0) return "the " + t + " table";
-        var custom = _db.Query("SELECT `Action` FROM `CustomAction`").Select(r => r[0]).ToHashSet(StringComparer.Ordinal);
-        foreach (var a in _db.Query("SELECT `Action` FROM `InstallExecuteSequence`").Select(r => r[0]))
-            if (custom.Contains(a) && !KnownActions.Contains(a)) return "the custom action " + a;
+        if (CustomActions().FirstOrDefault(a => !KnownActions.Contains(a)) is { } unknown) return "the custom action " + unknown;
         if (_db.Query("SELECT `Level` FROM `Feature`").Any(r => !int.TryParse(r[0], out var l) || l < 1)) return "a feature that is not installed by default";
         foreach (var r in _db.Query("SELECT `Directory`,`Directory_Parent` FROM `Directory`"))
             if ((r[1].Length == 0 || r[1] == "TARGETDIR") && !KnownRoots.Contains(r[0])) return "the folder " + r[0];
@@ -60,9 +82,10 @@ public sealed class MsiPackage : IDisposable
         var keyPaths = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var c in _db.Query("SELECT `Component`,`Condition`,`Attributes`,`KeyPath` FROM `Component`"))
         {
-            // only simple PROPERTY="value" conditions, and attributes 4 (registry key path) and 8 (shared DLL count)
+            // only simple PROPERTY="value" conditions, and attributes 4 (registry key path), 8 (shared DLLs), 16 (permanent), 128 (never overwrite)
             if (c[1].Length > 0 && !ConditionRx.IsMatch(c[1])) return "the component condition " + c[1];
-            if (!int.TryParse(c[2].Length == 0 ? "0" : c[2], out var attrs) || (attrs & ~(4 | 8)) != 0) return $"component attributes {c[2]}";
+            if (!int.TryParse(c[2].Length == 0 ? "0" : c[2], out var attrs) || (attrs & ~(4 | 8 | 16 | 128)) != 0 || (attrs & (4 | 128)) == 128)
+                return $"component attributes {c[2]}";
             keyPaths[c[0]] = c[3];
         }
         if (_db.Query("SELECT `Attributes` FROM `File`").Any(r => r[0].Length > 0 && (!int.TryParse(r[0], out var a) || (a & ~(1 | 2 | 4 | 512 | 8192 | 16384)) != 0)))
@@ -92,14 +115,17 @@ public sealed class MsiPackage : IDisposable
     public Result Apply(string installDir, IReadOnlyDictionary<string, string> properties,
                         IProgress<ByteProgress>? progress, CancellationToken ct, int parallel = 4, Sandbox? sandbox = null,
                         UninstallSetup? uninstall = null, Action<string>? status = null, bool payloadInPlace = false,
-                        bool keepExisting = false)
+                        bool keepExisting = false, GameProduct? product = null)
     {
         if (Supported() is { } missing) throw new NotSupportedException($"The package uses {missing}.");
-        var props = new Dictionary<string, string>(properties, StringComparer.Ordinal)
-        {
-            ["INSTALLDIR"] = installDir.TrimEnd('\\') + "\\",
-        };
+        var actions = CustomActions();
+        if (!keepExisting && actions.Contains("ValidateInstallPathExec") && InstallFolderCheck.PathProblem(installDir) is { } problem)
+            throw Shown.Mark(new InvalidOperationException(problem));
+        var props = new Dictionary<string, string>(properties, StringComparer.Ordinal);
+        foreach (var (k, v) in BaseProps(installDir)) props[k] = v;
         var dirs = ResolveDirectories(props, sandbox);
+        if (actions.Contains("NormalizeInstallFolder") && dirs.TryGetValue("INSTALLFOLDER", out var installFolder))
+            props["INSTALLFOLDER_NOSLASH"] = installFolder.TrimEnd('\\');
         var comps = _db.Query("SELECT `Component`,`Directory_`,`Condition`,`KeyPath`,`Attributes` FROM `Component`")
             .ToDictionary(r => r[0], r => (Dir: r[1], Condition: r[2], KeyPath: r[3], Attrs: int.TryParse(r[4], out var a) ? a : 0));
         bool On(string comp) => comps.TryGetValue(comp, out var c) && Condition(c.Condition, props);
@@ -144,8 +170,11 @@ public sealed class MsiPackage : IDisposable
         finally { foreach (var t in temps) FileDelete.Try(t); }
         ct.ThrowIfCancellationRequested();
         status?.Invoke("Checking the installed files...");
-        foreach (var f in files.Values)
+        string? productDir = product != null && ProductFolder(files.Values.Select(f => f.Path), installDir, product.KeyFile, out var pd) is null ? pd : null;
+        bool PlayersOwn(string path) => productDir != null && PathInside.IsUnder(productDir, path) && product!.PlayersOwn(Path.GetRelativePath(productDir, path));
+        foreach (var (key, f) in files)
         {
+            if (payloadInPlace && !File.Exists(f.Path) && PlayersOwn(f.Path)) { fileAttrs.Remove(key); continue; }
             if (payloadInPlace && !File.Exists(f.Path))
                 throw new InvalidDataException($"{f.Path} is missing: the package installs it, and it was not in place.");
             if (!payloadInPlace && (!File.Exists(f.Path) || new FileInfo(f.Path).Length != f.Size))
@@ -167,11 +196,17 @@ public sealed class MsiPackage : IDisposable
                   .Select(g => g.Last()).OrderBy(x => x.i).Select(x => x.r);
 
         var registry = _db.Query("SELECT `Root`,`Key`,`Name`,`Value`,`Component_` FROM `Registry`");
+        var neverKeys = comps.Where(c => (c.Value.Attrs & 128) != 0).ToLookup(c => c.Value.KeyPath, c => c.Key, StringComparer.Ordinal);
+        var leave = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var r in _db.Query("SELECT `Registry`,`Root`,`Key`,`Name`,`Value` FROM `Registry`"))
+            if (neverKeys[r[0]].Any() && RegistryHas(int.Parse(r[1]), Format(r[2]), Format(r[3]), r[4].Length == 0, sandbox))
+                leave.UnionWith(neverKeys[r[0]]);
         bool wroteUninstall = false;
         if (uninstall != null && !(keepExisting && UninstallRecord.Intact(_db, uninstall, sandbox)))
         {
             status?.Invoke("Saving the uninstall information...");
-            UninstallRecord.Write(_db, uninstall, props, dirs, comps, files, On, Format, registry, sandbox);
+            UninstallRecord.Write(_db, uninstall, Path.TrimEndingDirectorySeparator(props[BaseFolder]), NewDesktopShortcuts(props, dirs).Select(s => s.Lnk),
+                                  props, dirs, comps, files, On, Format, registry.Where(r => !leave.Contains(r[4])).ToList(), sandbox);
             wroteUninstall = true;
         }
         status?.Invoke("Finishing the setup in Windows...");
@@ -180,7 +215,7 @@ public sealed class MsiPackage : IDisposable
         var last = new List<(int Root, string Key, string Name, string Value)>();
         foreach (var r in registry)
         {
-            if (!On(r[4])) continue;
+            if (!On(r[4]) || leave.Contains(r[4])) continue;
             var key = Format(r[1]);
             if (key.Contains(@"\Installer\UserData\", StringComparison.OrdinalIgnoreCase)) continue;
             (key.EndsWith(@"\InstallFolder", StringComparison.OrdinalIgnoreCase) ? last : rows).Add((int.Parse(r[0]), key, Format(r[2]), r[3]));
@@ -212,6 +247,12 @@ public sealed class MsiPackage : IDisposable
             Shortcut.Create(lnk, Format(r[3]), Format(r[4]), Format(r[5]), wk);
             shortcuts++;
         }
+        foreach (var (lnk, target, wk) in NewDesktopShortcuts(props, dirs))
+        {
+            if (keepExisting && File.Exists(lnk)) continue;
+            Shortcut.Create(lnk, target, "", "", wk);
+            shortcuts++;
+        }
 
         foreach (var (root, key, name, value) in Final(last))
             values += WriteRegistry(root, key, name, value, Format, sandbox, keepExisting, How(root, key, value));
@@ -220,10 +261,11 @@ public sealed class MsiPackage : IDisposable
 
     public List<(string Path, byte[]? Md5)> Targets(string installDir)
     {
-        var props = new Dictionary<string, string> { ["INSTALLDIR"] = installDir.TrimEnd('\\') + "\\" };
-        var dirs = ResolveDirectories(props, null);
+        var dirs = ResolveDirectories(BaseProps(installDir), null);
         var comps = _db.Query("SELECT `Component`,`Directory_` FROM `Component`").ToDictionary(r => r[0], r => r[1]);
+        // SE's new viewer gives its empty files an all-zero hash, which isn't an MD5 of anything
         var hashes = _db.Query("SELECT `File_`,`HashPart1`,`HashPart2`,`HashPart3`,`HashPart4` FROM `MsiFileHash`")
+            .Where(r => r.Skip(1).Any(h => h != "0"))
             .ToDictionary(r => r[0], r => r.Skip(1).SelectMany(h => BitConverter.GetBytes(int.Parse(h))).ToArray());
         return _db.Query("SELECT `File`,`Component_`,`FileName` FROM `File`")
             .Select(r => (Path.Combine(dirs[comps[r[1]]], MsiDatabase.LongName(r[2])), hashes.TryGetValue(r[0], out var h) ? h : null))
@@ -242,8 +284,7 @@ public sealed class MsiPackage : IDisposable
 
     public void ExtractFile(string installDir, string path, string to, CancellationToken ct)
     {
-        var props = new Dictionary<string, string> { ["INSTALLDIR"] = installDir.TrimEnd('\\') + "\\" };
-        var dirs = ResolveDirectories(props, null);
+        var dirs = ResolveDirectories(BaseProps(installDir), null);
         var comps = _db.Query("SELECT `Component`,`Directory_` FROM `Component`").ToDictionary(r => r[0], r => r[1]);
         var want = Path.GetFullPath(path);
         var rows = _db.Query("SELECT `File`,`Component_`,`FileName`,`Sequence` FROM `File`");
@@ -263,6 +304,30 @@ public sealed class MsiPackage : IDisposable
         }
         finally { foreach (var t in temps) FileDelete.Try(t); }
         if (!File.Exists(to)) throw new InvalidDataException($"{Path.GetFileName(path)} was not in {cab[1]}.");
+    }
+
+    private HashSet<string> CustomActions()
+    {
+        var custom = _db.Query("SELECT `Action` FROM `CustomAction`").Select(r => r[0]).ToHashSet(StringComparer.Ordinal);
+        return _db.Query("SELECT `Action` FROM `InstallExecuteSequence`").Select(r => r[0]).Where(custom.Contains).ToHashSet(StringComparer.Ordinal);
+    }
+
+    internal List<(string Lnk, string Target, string WorkDir)> NewDesktopShortcuts(IReadOnlyDictionary<string, string> props, Dictionary<string, string> dirs)
+    {
+        var list = new List<(string, string, string)>();
+        if (Kind != PackageKind.New || !dirs.TryGetValue("DesktopFolder", out var desktop) || !dirs.TryGetValue("INSTALLFOLDER", out var folder)) return list;
+        var own = _db.Query("SELECT `Property`,`Value` FROM `Property`").ToDictionary(r => r[0], r => r[1], StringComparer.Ordinal);
+        foreach (var (nameProperty, flag, exe) in DesktopShortcuts)
+            if (own.TryGetValue(nameProperty, out var name) && name.Length > 0 && props.GetValueOrDefault(flag) == "1")
+                list.Add((Path.Combine(desktop, name + ".lnk"), Path.Combine(folder, exe), folder.TrimEnd('\\')));
+        return list;
+    }
+
+    private static bool RegistryHas(int root, string key, string name, bool keyOnly, Sandbox? sandbox)
+    {
+        using var hive = MsiRegistry.Hive(sandbox, user: root == 1);
+        using var k = hive.OpenSubKey(root == 0 ? @"SOFTWARE\Classes\" + key : key);
+        return k is not null && (keyOnly && name.Length == 0 || k.GetValue(name) is not null);
     }
 
     private static bool Condition(string condition, IReadOnlyDictionary<string, string> props)
@@ -285,7 +350,7 @@ public sealed class MsiPackage : IDisposable
             ["DesktopFolder"] = Sys(Environment.SpecialFolder.CommonDesktopDirectory),
             ["SystemFolder"] = Sys(Environment.SpecialFolder.SystemX86),
             ["WindowsFolder"] = Sys(Environment.SpecialFolder.Windows),
-            ["TARGETDIR"] = Path.GetPathRoot(props["INSTALLDIR"])!,
+            ["TARGETDIR"] = Path.GetPathRoot(props[BaseFolder])!,
         };
         if (sandbox != null)
             foreach (var f in new[] { "ProgramMenuFolder", "StartMenuFolder", "DesktopFolder" })
@@ -296,7 +361,7 @@ public sealed class MsiPackage : IDisposable
             if (result.TryGetValue(key, out var done)) return done;
             if (depth > 64) throw new InvalidDataException("The package's folder table loops.");
             string path;
-            if (props.TryGetValue(key, out var p) && key == "INSTALLDIR") path = p;
+            if (key == BaseFolder && props.TryGetValue(key, out var p)) path = p;
             else if (known.TryGetValue(key, out var k)) path = k;
             else if (rows.TryGetValue(key, out var r) && r[1].Length > 0)
             {

@@ -10,12 +10,23 @@ namespace Provenance.Common.Install;
 // the format is at the top of native\uninstall.c, a letter changes on both sides or neither
 internal static class UninstallRecord
 {
+    private const string ArpKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\";
+
+    public static string? ProductCode(MsiDatabase db) => db.Query("SELECT `Value` FROM `Property` WHERE `Property`='ProductCode'").FirstOrDefault()?[0];
+
+    public static bool Exists(string code, MsiPackage.Sandbox? sandbox)
+    {
+        using var hklm = MsiRegistry.Hive(sandbox);
+        using var k = hklm.OpenSubKey(ArpKey + code);
+        return k is not null;
+    }
+
     public static bool Intact(MsiDatabase db, MsiPackage.UninstallSetup setup, MsiPackage.Sandbox? sandbox)
     {
-        var code = db.Query("SELECT `Value` FROM `Property` WHERE `Property`='ProductCode'").FirstOrDefault()?[0];
+        var code = ProductCode(db);
         if (string.IsNullOrEmpty(code)) return false;
         using var hklm = MsiRegistry.Hive(sandbox);
-        using var k = hklm.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\" + code);
+        using var k = hklm.OpenSubKey(ArpKey + code);
         if (k?.GetValue("UninstallString", null, RegistryValueOptions.DoNotExpandEnvironmentNames) is not string command) return false;
         var parts = Regex.Matches(command, "\"([^\"]*)\"").Select(m => m.Groups[1].Value).ToList();
         if (parts.Count != 2 || !parts.All(File.Exists)) return false;
@@ -31,15 +42,15 @@ internal static class UninstallRecord
     }
 
     // uninstall and modify run my uninstaller (MsiExec /X would fail, the product isn't registered with it)
-    public static void Write(MsiDatabase db, MsiPackage.UninstallSetup setup, Dictionary<string, string> props,
-                             Dictionary<string, string> dirs,
+    public static void Write(MsiDatabase db, MsiPackage.UninstallSetup setup, string root, IEnumerable<string> desktopShortcuts,
+                             Dictionary<string, string> props, Dictionary<string, string> dirs,
                              Dictionary<string, (string Dir, string Condition, string KeyPath, int Attrs)> comps,
                              Dictionary<string, (string Path, long Size)> files, Func<string, bool> on,
                              Func<string, string> format, List<string[]> registry, MsiPackage.Sandbox? sandbox)
     {
         var p = db.Query("SELECT `Property`,`Value` FROM `Property`").ToDictionary(r => r[0], r => r[1]);
         string code = p["ProductCode"];
-        string arpKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\" + code;
+        string arpKey = ArpKey + code;
         using var held = UninstallFolder.Hold(setup.Folder);
         string exe = Path.Combine(setup.Folder, Path.GetFileName(setup.UninstallerExe));
         string list = Path.Combine(setup.Folder, code + ".txt");
@@ -48,7 +59,6 @@ internal static class UninstallRecord
         File.Copy(setup.UninstallerExe, exe);
         UninstallFolder.Own(exe);
 
-        var root = Path.TrimEndingDirectorySeparator(props["INSTALLDIR"]);
         var lines = new List<string> { "N " + p.GetValueOrDefault("ProductName", ""), "A " + arpKey, "I " + root };
         string? tree = null;
         string folderKey = setup.RegionKey + @"\InstallFolder";
@@ -75,9 +85,10 @@ internal static class UninstallRecord
                 lines.Add("S " + Path.Combine(d, MsiDatabase.LongName(r[1]) + ".lnk"));
                 folders.Add(Path.TrimEndingDirectorySeparator(d));
             }
+        lines.AddRange(desktopShortcuts.Select(lnk => "S " + lnk));
         foreach (var r in registry)
         {
-            if (!on(r[4]) || r[2] == "-") continue;
+            if (!on(r[4]) || r[2] == "-" || (comps[r[4]].Attrs & 16) != 0) continue;
             var key = format(r[1]);
             if (key.Contains(@"\Installer\UserData\", StringComparison.OrdinalIgnoreCase)) continue;
             if (r[0] == "0") key = @"SOFTWARE\Classes\" + key;
