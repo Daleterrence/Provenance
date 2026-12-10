@@ -11,8 +11,14 @@ public static class BannerImages
     private const int MaxImageBytes = 8 * 1024 * 1024;
 
     // redirects by hand: one mustn't take a banner download off POL's site
-    internal static HttpClient ImageHttp { get; set; } =
-        new(new SocketsHttpHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(15) };
+    internal static HttpClient ImageHttp { get; set; } = ImageClient();
+
+    private static HttpClient ImageClient()
+    {
+        var http = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(15) };
+        HttpAgent.Set(http);
+        return http;
+    }
 
     internal static async Task<byte[]?> DownloadAsync(Uri u, CancellationToken ct) => (await FetchAsync(u, ct).ConfigureAwait(false)).Bytes;
 
