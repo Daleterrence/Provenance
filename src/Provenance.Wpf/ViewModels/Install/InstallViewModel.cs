@@ -32,6 +32,7 @@ public partial class InstallViewModel : ObservableObject
     private readonly IDialogs _dialogs;
     private readonly Func<IDisposable>? _holdPrestarts;
     private readonly GameInstaller _installer = new();
+    private readonly SeDownload _seDownload = new();
     private readonly DownloadMeter _meter;
     private CancellationTokenSource? _cts;
     private InstallFromMirror? _mirror;
@@ -50,7 +51,7 @@ public partial class InstallViewModel : ObservableObject
         _meter = new DownloadMeter(text => DownloadText = text, text => TimeLeftText = text, fraction => DownloadFraction = fraction);
         InstallFolder = Path.Combine(AppPaths.ProgramFilesX86, "PlayOnline");
         DownloadFolder = AppPaths.ProgramData;
-        TotalGb = ByteText.Gb(GameInstaller.TotalBytes(_region));
+        TotalGb = ByteText.Gb(SeDownload.TypicalDownloadBytes);
         UpdateSpace();
     }
 
@@ -72,7 +73,6 @@ public partial class InstallViewModel : ObservableObject
     {
         if (RegionLocked || value < 0 || value > RegionValues.Length) return;
         _region = value == 0 ? _autoRegion : RegionValues[value - 1];
-        TotalGb = ByteText.Gb(GameInstaller.TotalBytes(_region));
     }
 
     [ObservableProperty]
@@ -145,6 +145,12 @@ public partial class InstallViewModel : ObservableObject
         {
             EnoughSpace = false;
             FreeSpaceText = "Choose full folder paths, such as C:\\Program Files (x86)\\PlayOnline.";
+            return;
+        }
+        if (InstallFolderCheck.PathProblem(install) is { } problem)
+        {
+            EnoughSpace = false;
+            FreeSpaceText = problem;
             return;
         }
         try
@@ -302,14 +308,17 @@ public partial class InstallViewModel : ObservableObject
                 throw Shown.Mark(new InvalidOperationException(clash));
             RegionLocked = true;
 
-            var parts = GameInstaller.PartsFor(_region).ToList();
-            var ownNames = parts.SelectMany(p => new[] { p.FileName, p.FileName + ".part" }).Concat(new[] { "unpacked", "logs", MirrorFolder });
+            var ownNames = InstallParts.WorkNames(_region).Concat(["logs", MirrorFolder]);
             Detail = "Checking the download folder...";
             workFolder = await Task.Run(() => LockWorkFolder(ownNames), ct);
             var work = workFolder.Path;
             if (await InstallFromMirrorAsync(work, ct)) return;
-            var unpacked = Path.Combine(work, "unpacked");
-            var root = await _installer.DownloadAndExtractAsync(_region, work, unpacked, new DownloadSteps
+            Detail = "Checking Installer Files...";
+            var manifest = await _seDownload.ManifestAsync(_region, ct);
+            Log.Information("Install: Square Enix's download is {Payload} {Version}, {Parts} parts, {Bytes:N0} bytes",
+                            manifest.PayloadName, manifest.PayloadVersion, manifest.Parts.Count, manifest.DownloadBytes);
+            var root = await _seDownload.DownloadAndUnpackAsync(manifest, Path.Combine(work, InstallParts.PartsFolder),
+                                                                Path.Combine(work, InstallParts.UnpackedFolder), new DownloadSteps
             {
                 Downloading = () =>
                 {
@@ -335,7 +344,7 @@ public partial class InstallViewModel : ObservableObject
                 },
                 UnpackProgress = () => LocalProgress("Unpacking the installer..."),
                 CheckProgress = () => LocalProgress(),
-                Damaged = e => Log.Warning("{Part} failed its MD5 check before unpacking; downloading it again", e.Part),
+                Damaged = e => Log.Warning("{Part} failed its SHA256 check before unpacking; downloading it again", e.Part),
             }, ct);
 
             CurrentStep = 2;

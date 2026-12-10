@@ -1,300 +1,23 @@
 using System.Diagnostics;
-using System.Net;
-using System.Net.Http.Headers;
-using System.Security.Cryptography;
 using Microsoft.Win32;
 using Provenance.Common.Game;
 using Provenance.Common.PolFormat;
 using Provenance.Common.Progress;
 using Provenance.Common.Security;
-using SharpCompress.Archives.Rar;
-using SharpCompress.Readers;
 
 namespace Provenance.Common.Install;
-
-public sealed record GamePart(string FileName, Uri Url, long Size, string Md5);
 
 public sealed record InstallProgress(string Stage, string Detail, double Fraction, long DoneBytes, long TotalBytes, bool Download = false,
                               GameProduct? Product = null);
 
-public sealed record PartStep(GamePart Part, int Index, int Count, long DoneBefore, long Total);
-
-public sealed class DownloadSteps
-{
-    public Action? Downloading { get; init; }
-    public Func<PartStep, IProgress<long>?>? Part { get; init; }
-    public Action? Unpacking { get; init; }
-    public Func<IProgress<ByteProgress>?>? UnpackProgress { get; init; }
-    public Func<IProgress<ByteProgress>?>? CheckProgress { get; init; }
-    public Action<DamagedPartException>? Damaged { get; init; }
-}
-
-public sealed class DamagedPartException : IOException
-{
-    public DamagedPartException(string part)
-        : base($"The installer part {part} was damaged, so Provenance deleted it. Press Try again to download a fresh copy.")
-    {
-        Part = part;
-        Shown.Mark(this);
-    }
-
-    public string Part { get; }
-}
-
 public sealed class GameInstaller
 {
-    public const long RequiredFreeBytes = 25L * 1024 * 1024 * 1024;
+    public const long RequiredFreeBytes = 32_000_000_000;
 
     public static bool CanInstall(PolRegion region) => GameProduct.Installs(region);
 
     private const string NeedsAdmin =
         "Windows didn't let Provenance save where the game is installed.";
-
-    private static readonly (long Size, string Md5)[] UsParts =
-    [
-        (1_610_626_088, "b6bf91904599777f3ff3cfe63c0419e2"),
-        (1_610_612_736, "3dc3a25d20b86de299bd003917ede236"),
-        (1_610_612_736, "b8ae47380a27f7bd07294e8ea720ade7"),
-        (1_610_612_736, "64407328b60bd4e178d137cb7a74caeb"),
-        (1_291_746_416, "7105cd7b7886a0d7e3e1f82f65e0dc0d"),
-    ];
-
-    private static readonly (long Size, string Md5)[] EuParts =
-    [
-        (1_610_626_088, "6282afbbb044ba53e464f20fab116dd4"),
-        (1_610_612_736, "cb28e6454f2c0d93ce5ab2575a746296"),
-        (1_610_612_736, "ababf092c2e69e8e6476c1931deed2bb"),
-        (1_610_612_736, "813f4505945070ce73d8236b1e7cd481"),
-        (1_292_087_528, "3e42c7b22f3238d26b1b2a57d23a6440"),
-    ];
-
-    private static readonly (long Size, string Md5)[] JpParts =
-    [
-        (1_610_626_088, "942e20aef1d5991d6f559ee9730b8c32"),
-        (1_610_612_736, "5849085e3e858960b0a75358043a3ee5"),
-        (1_610_612_736, "6d5f5ec323e1b445ccaa1ea1b34028c5"),
-        (1_610_612_736, "b5ad0163b42b5f0d868ef2c9570ff6e5"),
-        (1_339_572_151, "62932811d80080e7cd72a830c0ce7c99"),
-    ];
-
-    public static TimeSpan IdleTimeout { get; set; } = TimeSpan.FromSeconds(30);
-
-    private readonly HttpClient _http;
-
-    public GameInstaller(HttpClient? http = null)
-    {
-#pragma warning disable RS0030
-        _http = http ?? new HttpClient(new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.None })
-            { Timeout = Timeout.InfiniteTimeSpan };
-#pragma warning restore RS0030
-    }
-
-    public static IReadOnlyList<GamePart> PartsFor(PolRegion region)
-    {
-        var (tag, table) = region switch
-        {
-            PolRegion.Europe => ("eu", EuParts), PolRegion.Japan => ("jp", JpParts), _ => ("us", UsParts),
-        };
-        return table.Select((p, i) =>
-        {
-            var name = $"FFXIFullSetup_{tag.ToUpperInvariant()}.part{i + 1}.{(i == 0 ? "exe" : "rar")}";
-            return new GamePart(name, new Uri($"https://gdl.square-enix.com/ffxi/download/{tag}/{name}"), p.Size, p.Md5);
-        }).ToList();
-    }
-
-    public static long TotalBytes(PolRegion region) => PartsFor(region).Sum(p => p.Size);
-
-    public async Task DownloadPartAsync(GamePart part, string destDir, IProgress<long>? bytes, CancellationToken ct)
-    {
-        Directory.CreateDirectory(destDir);
-        var dest = Path.Combine(destDir, part.FileName);
-        if (File.Exists(dest) && new FileInfo(dest).Length == part.Size)
-        {
-            bytes?.Report(part.Size);
-            return;
-        }
-        var partial = dest + ".part";
-        long have = File.Exists(partial) ? new FileInfo(partial).Length : 0;
-        if (have > part.Size) { File.Delete(partial); have = 0; }
-
-        using var md5 = IncrementalHash.CreateHash(HashAlgorithmName.MD5);
-        if (have == part.Size)
-        {
-            await using (var whole = new FileStream(partial, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20, useAsync: true))
-            {
-                var chunk = new byte[1 << 20];
-                int read;
-                while ((read = await whole.ReadAsync(chunk, ct)) > 0) md5.AppendData(chunk, 0, read);
-            }
-            bytes?.Report(part.Size);
-            VerifyAndMove(part, md5, partial, dest);
-            return;
-        }
-        using var idle = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        try
-        {
-            using var msg = new HttpRequestMessage(HttpMethod.Get, part.Url);
-            if (have > 0) msg.Headers.Range = new RangeHeaderValue(have, null);
-            idle.CancelAfter(IdleTimeout);
-            using var res = await _http.SendAsync(msg, HttpCompletionOption.ResponseHeadersRead, idle.Token);
-            idle.CancelAfter(Timeout.InfiniteTimeSpan);
-            if (res.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable) { File.Delete(partial); await DownloadPartAsync(part, destDir, bytes, ct); return; }
-            res.EnsureSuccessStatusCode();
-            bool resumed = have > 0 && res.StatusCode == HttpStatusCode.PartialContent;
-            if (!resumed) have = 0;
-            await using var src = await res.Content.ReadAsStreamAsync(ct);
-            await using var dst = resumed
-                ? new FileStream(partial, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1 << 20, useAsync: true)
-                : new FileStream(partial, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20, useAsync: true);
-            var buf = new byte[1 << 20];
-            long total = have;
-            int n;
-            if (resumed)
-                while ((n = await dst.ReadAsync(buf, ct)) > 0) md5.AppendData(buf, 0, n);
-            while (true)
-            {
-                idle.CancelAfter(IdleTimeout);
-                n = await src.ReadAsync(buf, idle.Token);
-                idle.CancelAfter(Timeout.InfiniteTimeSpan);
-                if (n == 0) break;
-                await dst.WriteAsync(buf.AsMemory(0, n), ct);
-                md5.AppendData(buf, 0, n);
-                total += n;
-                if (total > part.Size) break;
-                bytes?.Report(total);
-            }
-        }
-        catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
-        {
-            throw new TimeoutException($"{part.FileName} stopped downloading, nothing came for {IdleTimeout.TotalSeconds:0} seconds", ex);
-        }
-        VerifyAndMove(part, md5, partial, dest);
-    }
-
-    private static void VerifyAndMove(GamePart part, IncrementalHash md5, string partial, string dest)
-    {
-        if (!Convert.ToHexString(md5.GetHashAndReset()).Equals(part.Md5, StringComparison.OrdinalIgnoreCase))
-        {
-            File.Delete(partial);
-            throw Shown.Mark(new InvalidDataException(
-                $"The installer part {part.FileName} didn't match the one this version of Provenance installs, please try again, " +
-                "and if it keeps happening, check for a Provenance update."));
-        }
-        File.Move(partial, dest, overwrite: true);
-    }
-
-    public Task<string> DownloadAndExtractAsync(PolRegion region, string partsDir, string unpackedDir, DownloadSteps steps, CancellationToken ct) =>
-        DownloadAndExtractAsync(PartsFor(region), partsDir, unpackedDir, steps, ct);
-
-    internal async Task<string> DownloadAndExtractAsync(IReadOnlyList<GamePart> parts, string partsDir, string unpackedDir, DownloadSteps steps, CancellationToken ct)
-    {
-        long total = parts.Sum(p => p.Size);
-        for (int attempt = 1; ; attempt++)
-        {
-            steps.Downloading?.Invoke();
-            long doneBefore = 0;
-            for (int i = 0; i < parts.Count; i++)
-            {
-                var progress = steps.Part?.Invoke(new PartStep(parts[i], i, parts.Count, doneBefore, total));
-                await DownloadPartAsync(parts[i], partsDir, progress, ct);
-                doneBefore += parts[i].Size;
-            }
-            steps.Unpacking?.Invoke();
-            try
-            {
-                return await ExtractAsync(parts, partsDir, unpackedDir, steps.UnpackProgress?.Invoke(), ct, steps.CheckProgress?.Invoke());
-            }
-            catch (DamagedPartException e) when (attempt < 2)
-            {
-                steps.Damaged?.Invoke(e);
-            }
-        }
-    }
-
-    public Task<string> ExtractAsync(string downloadDir, string unpackedDir, PolRegion region,
-                                     IProgress<ByteProgress>? progress, CancellationToken ct,
-                                     IProgress<ByteProgress>? checkProgress = null) =>
-        ExtractAsync(PartsFor(region), downloadDir, unpackedDir, progress, ct, checkProgress);
-
-    internal Task<string> ExtractAsync(IReadOnlyList<GamePart> parts, string downloadDir, string unpackedDir,
-                                       IProgress<ByteProgress>? progress, CancellationToken ct,
-                                       IProgress<ByteProgress>? checkProgress = null) => Task.Run(() =>
-    {
-        var streams = new List<FileStream>();
-        try
-        {
-            foreach (var p in parts)
-            {
-                var path = Path.Combine(downloadDir, p.FileName);
-                if (!File.Exists(path)) throw Shown.Mark(new FileNotFoundException($"Couldn't find the installer part {p.FileName}. Press Try again to download it."));
-                streams.Add(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20));
-            }
-            long checkTotal = streams.Sum(f => f.Length), checkDone = 0;
-            var hashBuf = new byte[1 << 20];
-            for (int i = 0; i < parts.Count; i++)
-            {
-                using var md5 = IncrementalHash.CreateHash(HashAlgorithmName.MD5);
-                int n;
-                while ((n = streams[i].Read(hashBuf, 0, hashBuf.Length)) > 0)
-                {
-                    ct.ThrowIfCancellationRequested();
-                    md5.AppendData(hashBuf, 0, n);
-                    checkDone += n;
-                    checkProgress?.Report(new ByteProgress(checkDone, checkTotal));
-                }
-                if (streams[i].Length != parts[i].Size ||
-                    !Convert.ToHexString(md5.GetHashAndReset()).Equals(parts[i].Md5, StringComparison.OrdinalIgnoreCase))
-                {
-                    var bad = streams[i].Name;
-                    streams.ForEach(f => f.Dispose());
-                    streams.Clear();
-                    File.Delete(bad);
-                    throw new DamagedPartException(parts[i].FileName);
-                }
-                streams[i].Position = 0;
-            }
-            return Unpack(streams, unpackedDir, progress, ct);
-        }
-        finally
-        {
-            streams.ForEach(f => f.Dispose());
-        }
-    }, ct);
-
-    private static string Unpack(List<FileStream> volumes, string unpackedDir, IProgress<ByteProgress>? progress, CancellationToken ct)
-    {
-        // emptied first so only what this run unpacked ever runs elevated
-        if (Directory.Exists(unpackedDir)) Directory.Delete(unpackedDir, recursive: true);
-        Directory.CreateDirectory(unpackedDir);
-        var options = new ReaderOptions { LookForHeader = true, LeaveStreamOpen = true };
-        using var archive = RarArchive.OpenArchive(volumes, options);
-        var entries = archive.Entries.Where(e => !e.IsDirectory).ToList();
-        long total = entries.Sum(e => e.Size), done = 0;
-        var buf = new byte[1 << 20];
-        foreach (var e in entries)
-        {
-            ct.ThrowIfCancellationRequested();
-            var dest = PathInside.Collapse(unpackedDir, e.Key!) ?? throw new InvalidDataException($"The installer archive holds an unsafe path: {e.Key}");
-            Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
-            using (var src = e.OpenEntryStream())
-            using (var dst = new FileStream(dest, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 20))
-            {
-                int n;
-                while ((n = src.Read(buf, 0, buf.Length)) > 0)
-                {
-                    ct.ThrowIfCancellationRequested();
-                    dst.Write(buf, 0, n);
-                    done += n;
-                    progress?.Report(new ByteProgress(done, total));
-                }
-            }
-            if (new FileInfo(dest).Length != e.Size)
-                throw new InvalidDataException($"{e.Key} did not unpack completely.");
-        }
-        if (File.Exists(Path.Combine(unpackedDir, "FFXISetup.exe"))) return unpackedDir;
-        return Directory.GetDirectories(unpackedDir).FirstOrDefault(d => File.Exists(Path.Combine(d, "FFXISetup.exe")))
-               ?? throw new InvalidDataException("The unpacked installer has no FFXISetup.exe.");
-    }
 
     public async Task<IReadOnlyList<string>> RunInstallAsync(string unpackedDir, string installRoot, string logDir, PolRegion region,
                                                              IProgress<InstallProgress>? progress, CancellationToken ct,
@@ -354,6 +77,7 @@ public sealed class GameInstaller
 
     internal static async Task RunDirectXAsync(string dxsetup, List<string> warnings, CancellationToken ct, Action? stopping = null)
     {
+        if (DirectXRedist.Check(Path.GetDirectoryName(dxsetup)!, DirectXRedist.Pins) is { } why) throw SeDownload.Refused(why);
         int code = await RunAsync(dxsetup, "/silent", ct, stopping);
         if (code != 0) warnings.Add($"The DirectX runtime installer stopped with code {code}. Game controllers in XInput mode might need it.");
     }
@@ -366,7 +90,7 @@ public sealed class GameInstaller
                                                   bool payloadInPlace)
     {
         var name = product.Name;
-        if (MsiInstaller.IsInstalled(product.ProductCode(region)) ||
+        if (product.WindowsInstallerCode(region, MsiInstaller.IsInstalled) is not null ||
             (PolPaths.TryGetInstallFolder(region, product) is { } dir && File.Exists(Path.Combine(dir, product.KeyFile))))
         {
             Say(progress, $"{name} is already installed.", 1, product);
@@ -382,7 +106,7 @@ public sealed class GameInstaller
         {
             using var pkg = new MsiPackage(msi);
             return pkg.Apply(installRoot, props, report, ct, uninstall: uninstall,
-                             status: text => Say(progress, $"{name}: {text}", product: product), payloadInPlace: payloadInPlace);
+                             status: text => Say(progress, $"{name}: {text}", product: product), payloadInPlace: payloadInPlace, product: product);
         }, ct);
         File.WriteAllText(logPath, $"{name} applied directly: {result.Files:N0} files ({result.Bytes:N0} bytes), " +
                                    $"{result.RegistryValues} registry values, {result.Classes} COM classes, {result.TypeLibs} type libraries, " +
@@ -392,7 +116,7 @@ public sealed class GameInstaller
     internal static (Dictionary<string, string> Properties, MsiPackage.UninstallSetup Uninstall) DirectApplySetup(
         string msi, string installRoot, GameProduct product, PolRegion region)
     {
-        var props = new Dictionary<string, string> { ["ALLUSERS"] = "1", [product.ShortcutProperty] = "1" };
+        var props = new Dictionary<string, string> { ["ALLUSERS"] = "1", [product.ShortcutProperty] = "1", [product.NewShortcutProperty] = "1" };
         var uninstaller = Path.Combine(AppContext.BaseDirectory, "native", product.Uninstaller);
         if (!File.Exists(uninstaller)) throw Shown.Mark(new FileNotFoundException("Some of Provenance's own files are missing. Reinstall Provenance, then try again."));
         return (props, new MsiPackage.UninstallSetup(uninstaller, Path.Combine(installRoot, "Uninstall"), Path.GetDirectoryName(msi)! + "\\",

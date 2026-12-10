@@ -4,7 +4,7 @@ using Provenance.Common.Mirror;
 
 namespace Provenance.Common.PolFormat;
 
-// a fresh install has 1.18.00n till the viewer updates it
+// a fresh install from SE's installer says 1.18.15 till the viewer updates it
 public static class ViewerBuild
 {
     public enum State { Supported, Outdated, Unknown, Missing }
