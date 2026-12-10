@@ -126,6 +126,7 @@ public partial class SocialViewModel : ObservableObject, ISocialSession
     public bool CanPlay => AccountBlock is null && (_playSwitch.PlayOn || _playSwitch.PatchOn && !UpdatedThisLogin);
 
     internal string? AccountBlock { get; private set; }
+    public string? PlayNotice => AccountBlock is null && _playSwitch.PlayOn ? _playSwitch.Status : null;
     internal bool UpdateOnly => AccountBlock is null && _playSwitch is { PlayOn: false, PatchOn: true } && !UpdatedThisLogin;
     internal bool ShowRefresh => AccountBlock is null && !_playSwitch.PlayOn && (!_playSwitch.PatchOn || UpdatedThisLogin);
     private PlaySwitchState _playSwitch = PlaySwitchState.Open;
@@ -151,6 +152,7 @@ public partial class SocialViewModel : ObservableObject, ISocialSession
     {
         PlayBlockedReason = AccountBlock ?? (_playSwitch.PlayOn ? null : PlaySwitch.Text(_playSwitch));
         OnPropertyChanged(nameof(CanPlay));
+        OnPropertyChanged(nameof(PlayNotice));
     }
     public string Summary => OnlineCount switch { 0 => "No friends online", 1 => "1 friend online", var n => $"{n} friends online" };
     public bool NoFriends => LoggedIn && !Friends.Any(IsListed);

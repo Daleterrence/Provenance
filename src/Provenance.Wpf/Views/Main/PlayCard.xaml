@@ -21,6 +21,9 @@
             <TextBlock Margin="0,0,0,8" TextWrapping="Wrap" TextAlignment="Center" FontSize="12"
                        Foreground="{DynamicResource Text.2}" Text="{Binding Social.AccountNotice}"
                        Visibility="{Binding Social.AccountNotice, Converter={StaticResource NullToVisibilityConverter}}" />
+            <TextBlock Margin="0,0,0,8" TextWrapping="Wrap" TextAlignment="Center" FontSize="12"
+                       Foreground="{DynamicResource Text.2}" Text="{Binding Social.PlayNotice}"
+                       Visibility="{Binding Social.PlayNotice, Converter={StaticResource NullToVisibilityConverter}}" />
             <Border Height="52">
                 <Border.Style>
                     <Style TargetType="Border" BasedOn="{StaticResource ActionShell}">
