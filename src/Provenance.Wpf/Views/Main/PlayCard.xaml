@@ -36,14 +36,15 @@
                     <Button x:Name="PlayButton" Command="{Binding PlayCommand}" IsEnabled="{Binding PlayEnabled}" IsDefault="True"
                             Style="{StaticResource ActionSegment}" AutomationProperties.Name="{Binding PlayName}">
                         <StackPanel Margin="0,0,0,6">
-                            <TextBlock Text="{Binding PlayPlatform.Subtitle}" FontSize="9" FontWeight="SemiBold" Opacity="0" Margin="0,0,0,-3"
+                            <TextBlock Text="{Binding PlaySubtitle}" FontSize="9" FontWeight="SemiBold" Opacity="0" Margin="0,0,0,-3"
                                        HorizontalAlignment="Center" AutomationProperties.Name=""
                                        Visibility="{Binding PlayPlatform.Subtitle, Converter={StaticResource NullToVisibilityConverter}}" />
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                <controls:SvgIcon Glyph="sword" Width="20" Height="20" Margin="3,0,10,0" />
+                                <controls:SvgIcon Glyph="{Binding PlayGlyph, TargetNullValue=''}" Width="20" Height="20" Margin="3,0,10,0"
+                                                  Visibility="{Binding PlayGlyph, Converter={StaticResource NullToVisibilityConverter}}" />
                                 <TextBlock Text="{Binding PlayText}" FontSize="18" VerticalAlignment="Center" />
                             </StackPanel>
-                            <TextBlock Text="{Binding PlayPlatform.Subtitle}" FontSize="9" FontWeight="SemiBold" Opacity="0.8" Margin="0,-3,0,0"
+                            <TextBlock Text="{Binding PlaySubtitle}" FontSize="9" FontWeight="SemiBold" Opacity="0.8" Margin="0,-3,0,0"
                                        HorizontalAlignment="Center"
                                        Visibility="{Binding PlayPlatform.Subtitle, Converter={StaticResource NullToVisibilityConverter}}" />
                         </StackPanel>

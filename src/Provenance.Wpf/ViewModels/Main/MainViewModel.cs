@@ -79,6 +79,7 @@ public partial class MainViewModel : ObservableObject
         News = new NewsViewModel(feeds, _ui, OpenLink, time);
         Accounts = new AccountsViewModel(dialogs, credentials, settings, avatars);
         PlayPlatform = new PlayPlatform(pol, settings, () => Accounts.SelectedProfile?.Id);
+        PlayPlatform.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(PlayPlatform.Subtitle)) OnPropertyChanged(nameof(PlaySubtitle)); };
         Setup = new SetupViewModel(dialogs, settings);
         Setup.Finished += OnSetupFinished;
         Accounts.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(AccountsViewModel.HasProfile)) RefreshSetupCard(); };
@@ -179,6 +180,8 @@ public partial class MainViewModel : ObservableObject
             {
                 OnPropertyChanged(nameof(PlayEnabled));
                 OnPropertyChanged(nameof(PlayText));
+                OnPropertyChanged(nameof(PlayGlyph));
+                OnPropertyChanged(nameof(PlaySubtitle));
             }
             if (e.PropertyName == nameof(SocialViewModel.HandleSwitching)) _windows.SetBusy(Social.HandleSwitching ? HandleSwitchingText : null);
         };
@@ -351,7 +354,7 @@ public partial class MainViewModel : ObservableObject
         }
         if (gameOpenChanged)
         {
-            foreach (var name in new[] { nameof(GameOpen), nameof(PlayText), nameof(PlayName), nameof(PlayEnabled), nameof(ChatRoomsTip), nameof(GroupsTip) })
+            foreach (var name in new[] { nameof(GameOpen), nameof(PlayText), nameof(PlayGlyph), nameof(PlaySubtitle), nameof(PlayName), nameof(PlayEnabled), nameof(ChatRoomsTip), nameof(GroupsTip) })
                 OnPropertyChanged(name);
             RaiseGameFriends();
         }
@@ -618,6 +621,8 @@ public partial class MainViewModel : ObservableObject
     }
 
     public string PlayText => GameOpen ? "GAME OPEN" : Social.ShowRefresh ? "REFRESH" : Social.UpdateOnly ? "UPDATE" : "PLAY";
+    public string? PlayGlyph => GameOpen ? null : Social.ShowRefresh ? "refresh" : Social.UpdateOnly ? "download" : "sword";
+    public string? PlaySubtitle => PlayText == "PLAY" ? PlayPlatform.Subtitle : null;
     public string PlayName => GameOpen ? "Game open" : "Play";
     public bool PlayEnabled => (Social.ShowRefresh ? !RefreshLocked : Social.CanPlay) && !GameOpen && !UpdatingNow;
 
