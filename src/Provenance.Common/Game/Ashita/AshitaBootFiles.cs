@@ -297,10 +297,11 @@ public static class AshitaBootFiles
                 switch (script.Addon(addon))
                 {
                     case AshitaLoad.On:
-                        script.SetAddon(addon, false);
+                        script.SetAddon(addon, false, Provenance.Common.Game.ThirdParty.DisableWhy.AutoLogin);
                         break;
                     case AshitaLoad.ByScript:
-                        Log.Warning("Ashita's {Addon} is loaded by a script Provenance can't change, so it still loads", addon);
+                        script.TurnOff(addon, false, Provenance.Common.Game.ThirdParty.DisableWhy.AutoLogin);
+                        if (script.EndsLoaded(true, addon)) Log.Warning("Ashita's {Addon} is loaded by a script Provenance can't change, so it still loads", addon);
                         break;
                 }
             if (!script.Changed) return;

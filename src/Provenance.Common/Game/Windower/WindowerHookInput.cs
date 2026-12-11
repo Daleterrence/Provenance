@@ -15,6 +15,7 @@ public sealed record WindowerHookInput
     public required int Width { get; init; }
     public required int Height { get; init; }
     public IReadOnlyList<string> RequiredPlugins { get; init; } = [];
+    public IReadOnlyList<string> LeaveOut { get; init; } = [];
     public IReadOnlyList<string> Plugins { get; init; } = [];
     public IReadOnlyList<string> Addons { get; init; } = [];
 }

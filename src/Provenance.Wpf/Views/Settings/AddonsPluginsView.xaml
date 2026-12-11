@@ -120,9 +120,14 @@
                                           AutomationProperties.Name="Use the same addons/plugins for every profile" />
                         </Grid>
                     </Border>
-                    <TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource Search}"
-                             materialDesign:HintAssist.Hint="Search by name, author or description"
-                             AutomationProperties.Name="Search addons and plugins" />
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource Search}"
+                                 materialDesign:HintAssist.Hint="Search by name, author or description"
+                                 AutomationProperties.Name="Search addons and plugins" />
+                        <Button Grid.Column="1" Margin="10,0,0,0" Padding="14,0" FontSize="12" VerticalAlignment="Center" Content="REFRESH"
+                                Style="{StaticResource PolButton}" Command="{Binding RefreshCommand}"
+                                ToolTip="Read your addons and plugins again" AutomationProperties.Name="Refresh" />
+                    </Grid>
                 </StackPanel>
             </StackPanel>
         </DataTemplate>
@@ -137,76 +142,14 @@
             </StackPanel>
         </DataTemplate>
 
-        <Style x:Key="SectionToggle" TargetType="ToggleButton">
-            <Setter Property="HorizontalAlignment" Value="Stretch" />
-            <Setter Property="HorizontalContentAlignment" Value="Left" />
-            <Setter Property="Padding" Value="8,6" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Foreground" Value="{DynamicResource Text.1}" />
-            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ToggleButton">
-                        <Border x:Name="Row" Background="{TemplateBinding Background}" CornerRadius="{StaticResource Radius.Panel}" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource Hover.Fill}" />
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource Press.Fill}" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-            <Style.Triggers>
-                <Trigger Property="IsEnabled" Value="False">
-                    <Setter Property="Foreground" Value="{DynamicResource Text.3}" />
-                </Trigger>
-            </Style.Triggers>
-        </Style>
-
-        <DataTemplate DataType="{x:Type vm:AddonsSection}">
-            <StackPanel Margin="28,2,28,8">
-                <ToggleButton IsChecked="{Binding IsOpen}" Style="{StaticResource SectionToggle}"
-                              AutomationProperties.Name="{Binding Header}" AutomationProperties.HelpText="{Binding Group.Help}">
-                    <StackPanel Orientation="Horizontal">
-                        <controls:SvgIcon Glyph="down" Flat="True" Width="14" Height="14" Margin="0,0,8,0" VerticalAlignment="Center"
-                                          Foreground="{DynamicResource Text.3}" RenderTransformOrigin="0.5,0.5">
-                            <controls:SvgIcon.Style>
-                                <Style TargetType="controls:SvgIcon">
-                                    <Setter Property="RenderTransform">
-                                        <Setter.Value>
-                                            <RotateTransform Angle="-90" />
-                                        </Setter.Value>
-                                    </Setter>
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsOpen}" Value="True">
-                                            <Setter Property="RenderTransform">
-                                                <Setter.Value>
-                                                    <RotateTransform Angle="0" />
-                                                </Setter.Value>
-                                            </Setter>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </controls:SvgIcon.Style>
-                        </controls:SvgIcon>
-                        <TextBlock Text="{Binding Header}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
-                    </StackPanel>
-                </ToggleButton>
-                <TextBlock Text="{Binding Group.Help}" Style="{StaticResource Help}" Margin="0,2,0,0" />
-            </StackPanel>
-        </DataTemplate>
-
         <DataTemplate DataType="{x:Type vm:AddonRow}">
             <Border Margin="28,0,28,6" Padding="14,10">
                 <Border.Style>
                     <Style TargetType="Border" BasedOn="{StaticResource Card}">
                         <Style.Triggers>
+                            <DataTrigger Binding="{Binding On}" Value="False">
+                                <Setter Property="Background" Value="{DynamicResource Row.Off}" />
+                            </DataTrigger>
                             <DataTrigger Binding="{Binding Greyed}" Value="True">
                                 <Setter Property="Opacity" Value="0.55" />
                             </DataTrigger>

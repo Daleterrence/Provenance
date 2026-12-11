@@ -14,6 +14,8 @@ public sealed record WindowerLaunchSetup
     public IReadOnlyDictionary<string, WindowerAddonList>? Lists { get; init; }
     public WindowerAddonList? SharedExtras { get; init; }
     public IReadOnlyList<string> LeaveOut { get; init; } = [];
+    // null when whoever's starting it doesn't know, and then the player's scripts are left as they are
+    public bool? AutoLoginInUse { get; init; }
     public RegistryKey? RegistryRoot { get; init; }
     public Func<string, string, WindowerUpdater>? NewUpdater { get; init; }
     public TimeSpan UpdateLimit { get; init; } = WindowerLauncher.UpdateLimit;

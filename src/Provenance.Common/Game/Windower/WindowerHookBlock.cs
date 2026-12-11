@@ -31,7 +31,7 @@ public sealed record WindowerHookBlock(byte[] Bytes, string InitCommand, string 
             throw new ArgumentException("The hook needs a real region, not Auto.", nameof(input));
         var warnings = new List<string>();
         var sizes = WindowerSizes.For(p.UIScale, input.Width, input.Height);
-        var initCommand = InitCommandAsSent(p.InitCommand, warnings);
+        var initCommand = InitCommandAsSent(p.InitCommand, warnings, input.LeaveOut);
         var initPlugins = JoinNames(input.RequiredPlugins.Concat(input.Plugins), InitPluginsField.Chars - 1, "plugins", warnings);
         var addons = input.Addons.OrderBy(a => a.ToUpperInvariant(), NlsSort.UserDefault);
         var initAddons = JoinNames(addons, InitAddonsField.Chars - 1, "addons", warnings);
@@ -89,15 +89,23 @@ public sealed record WindowerHookBlock(byte[] Bytes, string InitCommand, string 
     }
 
     // Windower cuts it mid-command, so this stops at the last whole one
-    internal static string InitCommandAsSent(string? initCommand, List<string>? warnings = null)
+    internal static string InitCommandAsSent(string? initCommand, List<string>? warnings = null, IReadOnlyCollection<string>? leaveOut = null)
     {
         var command = FilterInitCommand(initCommand);
+        if (leaveOut is { Count: > 0 }) command = string.Join(";", command.Split(';').Where(piece => !LoadsOneOf(piece, leaveOut)));
         if (ScriptLoads.LoadsAddon(command)) command = LoadLuaCore + ";" + command;
         int max = InitCommandField.Chars - 1;
         if (command.Length <= max) return command;
         int cut = command.LastIndexOf(';', max);
         warnings?.Add($"The init command is longer than the hook takes ({max} characters), so the last commands in it were left out.");
         return cut < 0 ? "" : command[..cut];
+    }
+
+    private static bool LoadsOneOf(string piece, IReadOnlyCollection<string> names)
+    {
+        var words = piece.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        return words.Length >= 3 && words[0].ToLowerInvariant() == "lua" && words[1].ToLowerInvariant() is "load" or "l"
+               && names.Contains(words[2].Trim('"', '\''), StringComparer.OrdinalIgnoreCase);
     }
 
     private static string JoinNames(IEnumerable<string> names, int max, string what, List<string> warnings)

@@ -285,6 +285,19 @@ public sealed class AshitaIniFile
             else Replace(i, ";" + lines[i].Text);
     }
 
+    public int CommentOut(string section, string key, string note)
+    {
+        var p = Scan();
+        var live = Blocks(p, section).SelectMany(b => Enumerable.Range(b.Header + 1, b.End - b.Header - 1))
+                                     .Where(i => p[i].Kind == Kind.Key && Same(p[i].Name, key) && Value(i, p[i]) == "1").ToList();
+        foreach (var i in Enumerable.Reverse(live))
+        {
+            Replace(i, ";" + lines[i].Text);
+            Insert(i, "; " + note);
+        }
+        return live.Count;
+    }
+
     public int Remove(string section, string key)
     {
         var p = Scan();

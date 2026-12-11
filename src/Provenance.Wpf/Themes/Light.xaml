@@ -23,6 +23,7 @@
 
     <SolidColorBrush x:Key="Primary"        Color="#0B53A0" />
     <SolidColorBrush x:Key="Row.Selected"   Color="#BFCCDA" />
+    <SolidColorBrush x:Key="Row.Off"        Color="#EBEBEB" />
     <SolidColorBrush x:Key="Banner.Bg"      Color="#2E0B53A0" />
     <SolidColorBrush x:Key="Banner.Line"    Color="#4D0B53A0" />
     <SolidColorBrush x:Key="Banner.Text"    Color="#0A2F5C" />

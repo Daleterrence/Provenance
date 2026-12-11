@@ -87,6 +87,11 @@ public sealed class WindowerAddonList
         foreach (var n in sendAddons.ToList())
             if (Already(n, loads.Addons) is { } why) { sendAddons.Remove(n); skipped.Add(why); }
         var fromInit = addons.Where(a => loads.Addons.GetValueOrDefault(a.Listing.Key) == ScriptLoads.InitCommand).Select(a => a.Listing.Key).ToList();
+        foreach (var n in fromInit.Where(n => leaveOut?.Contains(n, StringComparer.OrdinalIgnoreCase) == true).ToList())
+        {
+            fromInit.Remove(n);
+            skipped.Add($"{n} (Auto-login is on)");
+        }
         sendAddons.AddRange(fromInit.Where(n => !sendAddons.Contains(n, StringComparer.OrdinalIgnoreCase)));
         var pluginsFromInit = plugins.Where(p => p is { Installed: true, IsWindowerPlugin: true, Required: false, Outdated: false, NeedsNewerWindower: false }
                                                  && loads.Plugins.GetValueOrDefault(p.Listing.Key) == ScriptLoads.InitCommand).Select(p => p.Listing.Key).ToList();

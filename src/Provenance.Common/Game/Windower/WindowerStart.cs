@@ -37,7 +37,7 @@ internal sealed class WindowerStart
         try
         {
             var setup = _setup(polExe, options.ThirdPartyHookProfile, options.WindowerLists, options.WindowerShared) with
-                { LeaveOut = options.WindowerLeaveOut, ProfileFromMultiAccount = options.FromMultiAccount };
+                { LeaveOut = options.WindowerLeaveOut, ProfileFromMultiAccount = options.FromMultiAccount, AutoLoginInUse = options.TakesOver };
             windower = WindowerLauncher.Prepare(answers?.Value is { } known ? setup with { KnownUpdate = known } : setup, progress, ct);
             if (answers is not null) answers.Value ??= windower.UpdateAnswer;
             Volatile.Write(ref _update, windower.Background);

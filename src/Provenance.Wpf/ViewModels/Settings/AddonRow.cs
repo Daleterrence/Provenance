@@ -28,7 +28,6 @@ public sealed partial class AddonRow : ObservableObject
     [ObservableProperty] private bool _canInstall;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(Greyed))] private bool _incompatible;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(Greyed))] private bool _replacedByAutoLogin;
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(Greyed))] private AddonGroup? _group;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(SwitchEnabled))] private bool _installing;
     [ObservableProperty] private bool _visible = true;
     [ObservableProperty] private string? _verifiedTip;
@@ -40,7 +39,8 @@ public sealed partial class AddonRow : ObservableObject
     public bool SwitchEnabled => CanChange && !Installing && !_owner.Busy;
 
     internal void OwnerBusyChanged() => OnPropertyChanged(nameof(SwitchEnabled));
-    public bool Greyed => Incompatible || ReplacedByAutoLogin || Group is not null;
+    public bool Greyed => Incompatible || ReplacedByAutoLogin;
+    internal bool FromInitCommand { get; private set; }
 
     public bool On
     {
@@ -71,7 +71,7 @@ public sealed partial class AddonRow : ObservableObject
         CanInstall = d.CanInstall;
         Incompatible = d.Incompatible;
         ReplacedByAutoLogin = d.ReplacedByAutoLogin;
-        Group = d.Group;
+        FromInitCommand = d.FromInitCommand;
         Team = d.Team;
         VerifiedTip = d.Team is { } team ? $"This {(Kind == AddonKind.Addon ? "addon" : "plugin")} is in {team}'s official list." : null;
         Location = l.Location;

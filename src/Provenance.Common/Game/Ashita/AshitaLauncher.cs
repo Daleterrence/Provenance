@@ -56,6 +56,7 @@ public static class AshitaLauncher
         if (boot is not null && !AshitaBootFiles.IsBootFileName(boot))
             return Fail(fromMultiAccount ? AccountBootFileProblem
                 : "The Ashita boot configuration has to be a file in Ashita's config\\boot folder. Choose it again in Settings, under Windower/Ashita.");
+        if (leaveOut is not null) DisabledLoads.ApplyAshita(dir, boot, leaveOut.Count > 0);
         string bootFile;
         try { bootFile = Path.GetFileName(AshitaInstall.WriteBoot(dir, boot, polExe, leaveOut, skipMovie)); }
         catch (Exception ex)

@@ -327,6 +327,7 @@ public sealed class WindowerLauncher : IDisposable
         var dir = _setup.WindowerDir;
         var ffxi = _setup.FfxiDir
                    ?? throw Shown.Mark(new DirectoryNotFoundException("Provenance couldn't find the FINAL FANTASY XI folder, so it can't start the game through Windower."));
+        if (_setup.AutoLoginInUse is { } inUse) DisabledLoads.ApplyWindower(dir, inUse);
         var scan = WindowerLaunchScan.Run(dir, Profile, WindowerAddonList.Effective(file, _setup.Lists, Profile.Name, _setup.SharedExtras),
                                           _setup.ScanCache ?? WindowerScanCaches.For(dir), _setup.LeaveOut);
         Lists = scan.Lists;
@@ -348,6 +349,7 @@ public sealed class WindowerLauncher : IDisposable
             Width = Profile.Width,
             Height = Profile.Height,
             RequiredPlugins = Lists.RequiredPlugins,
+            LeaveOut = _setup.LeaveOut,
             Plugins = Lists.Plugins,
             Addons = Lists.Addons,
         });

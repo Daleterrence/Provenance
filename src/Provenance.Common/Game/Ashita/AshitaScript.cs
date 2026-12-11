@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using Provenance.Common.Game.ThirdParty;
 using Provenance.Common.IO;
 using Provenance.Common.Security;
 
@@ -109,8 +110,16 @@ public sealed partial class AshitaScript
     public AshitaLoad Plugin(string name) => State(Now(false), name);
     public AshitaLoad Addon(string name) => State(Now(true), name);
 
-    public bool SetPlugin(string name, bool on) => Set(false, name, on);
-    public bool SetAddon(string name, bool on) => Set(true, name, on);
+    public bool EndsLoaded(bool addon, string name)
+    {
+        var loads = Now(addon);
+        var events = loads.ByName.GetValueOrDefault(name) ?? [];
+        return events.FirstOrDefault(e => e.Op == Op.Load && e.Active) is { Op: Op.Load, Active: true } first && !loads.UnloadAllUnordered && loads.UnloadAllSeq < first.Seq
+               && !events.Any(e => e.Op != Op.Load && (e.Unordered || e.Seq > first.Seq));
+    }
+
+    public bool SetPlugin(string name, bool on, DisableWhy why = DisableWhy.Player) => Set(false, name, on, why);
+    public bool SetAddon(string name, bool on, DisableWhy why = DisableWhy.Player) => Set(true, name, on, why);
 
     // Ashita cuts the name at the first .txt (case and all) and puts .txt back, so "<name>.TXT" is <name>.TXT.txt
     public static string FileName(string script)
@@ -388,7 +397,7 @@ public sealed partial class AshitaScript
         return lastUnloadLine >= InsertAt(loads) ? AshitaLoad.ByScript : AshitaLoad.Off;
     }
 
-    private bool Set(bool addon, string name, bool on)
+    private bool Set(bool addon, string name, bool on, DisableWhy why = DisableWhy.Player)
     {
         var loads = Now(addon);
         if (State(loads, name) == AshitaLoad.ByScript || on && !ValidName(name) && Toggles(loads, name).Count == 0) return false;
@@ -400,12 +409,16 @@ public sealed partial class AshitaScript
         var toggles = Toggles(loads, name);
         if (!on)
         {
-            foreach (var e in toggles.Where(e => e.Active)) Edit(e.Line, "#" + lines[e.Line].Text);
+            foreach (var e in toggles.Where(e => e.Active).OrderByDescending(e => e.Line))
+            {
+                Edit(e.Line, "#" + lines[e.Line].Text);
+                Insert(e.Line, NoteLine(why, !addon));
+            }
             return true;
         }
         int after = addon ? AddonsLine() : -1;
         int off = toggles.FindIndex(e => !e.Active && e.Line > after);
-        if (off >= 0) Edit(toggles[off].Line, lines[toggles[off].Line].Text[1..]);
+        if (off >= 0) Uncomment(toggles[off].Line);
         else Insert(InsertAt(loads), (addon ? "/addon load " : "/load ") + name);
         return true;
     }

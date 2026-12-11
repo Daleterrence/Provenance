@@ -17,7 +17,7 @@ public static class AshitaInstall
     public const string BrowseTitle = "Choose your Ashita v4 folder";
     public const string NotFoundText = "Couldn't find Ashita v4 in that folder.";
     public const string IncompatibleText = "Incompatible with Provenance";
-    public const string IncompatibleNote = "The ones marked incompatible stay off whenever Provenance starts the game. Your Ashita settings aren't changed.";
+    public const string IncompatibleNote = "The ones marked incompatible stay off whenever Provenance starts the game.";
 
     // Ashita writes the boot config into each log, so the newest log that isn't from my own launch wins. Bit cheeky, but it works
     public static string? LastUsedBootConfig(string? ashitaDir)
