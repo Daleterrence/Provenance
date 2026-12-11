@@ -98,7 +98,7 @@ internal sealed class LeanStartViewModel(IDialogs dialogs, IWindowManager window
     {
         if (main.Social.AccountNotice is not { } notice) return links.Play();
         dialogs.Info(NoticeTitle, notice);
-        return Task.CompletedTask;
+        return notice == PolAccountNotices.BadPassword ? links.Play() : Task.CompletedTask;
     }
 
     internal async Task FollowUpAsync()
@@ -113,6 +113,7 @@ internal sealed class LeanStartViewModel(IDialogs dialogs, IWindowManager window
         if (ct.IsCancellationRequested) return new(LoginCodes.Cancelled, null, false);
         var snap = _held ?? (pol.Pid is { } pid ? SocialSnapshotFiles.TryRead(pid) : null);
         _next = Fallback(snap);
+        if (_next is null && snap is { BadPassword: true }) dialogs.Info(NoticeTitle, PolAccountNotices.BadPassword);
         if (_next is null && await launch.PlaySwitchAsync(ct, fresh: true) is { PlayOn: false } off)
             _next = Told(() => dialogs.Error(CantStart, PlaySwitch.Text(off)));
         if (_next is null && !await UpdateGameAsync(ct)) return new(LoginCodes.Cancelled, null, false);
