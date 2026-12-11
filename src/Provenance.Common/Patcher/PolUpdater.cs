@@ -369,7 +369,10 @@ public sealed class PolUpdater(PatchProduct product, Func<string, bool>? only = 
         throw new InvalidDataException(message);
     }
 
-    private PatchResult Apply(List<PatchFile> manifest, string local, string server)
+    private PatchResult Apply(List<PatchFile> manifest, string local, string server) =>
+        product.Game == GameProduct.Viewer ? InstallMarker.Around(Dir, () => ApplyFiles(manifest, local, server)) : ApplyFiles(manifest, local, server);
+
+    private PatchResult ApplyFiles(List<PatchFile> manifest, string local, string server)
     {
         CheckStagedEnv(manifest);
         bool queued = false;

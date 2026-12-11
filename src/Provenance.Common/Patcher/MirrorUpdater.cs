@@ -29,10 +29,11 @@ public static class MirrorUpdater
         }
 
         IReadOnlyList<MirrorEntry> failed = [];
-        bool local = false;
+        bool local = false, aside = false;
         if (work.Count > 0)
         {
             beforeChange();
+            aside = updater.Product.Game == GameProduct.Viewer && InstallMarker.Aside(folder);
             progress?.Report(new PatchProgress(PatchPhase.Download, "Downloading updates...", 0));
             failed = await MirrorDownloads.DownloadAllAsync(client, region, folder, work, MirrorDownloads.DefaultParallel,
                 Bytes(PatchPhase.Download, "Downloading updates...", progress), ct,
@@ -42,7 +43,11 @@ public static class MirrorUpdater
                     log?.Invoke($"mirror file {e.Path} failed: {ex.GetType().Name}: {ex.Message}", false);
                 });
         }
-        if (failed.Count == 0) PatchVer.Write(updater.Product, check.Server);
+        if (failed.Count == 0)
+        {
+            PatchVer.Write(updater.Product, check.Server);
+            if (aside) InstallMarker.Back(folder);
+        }
         return new MirrorOutcome(true, failed, work.Count - failed.Count, local);
     }
 

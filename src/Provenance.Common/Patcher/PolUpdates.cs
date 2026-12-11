@@ -17,6 +17,7 @@ public static class PolUpdates
                                              Action<bool>? afterQueued, Func<Action, PatchResult> check) =>
         GameFilesLock.Locked(GameFilesLock.Job.ViewerUpdate, ct, progress, () =>
         {
+            InstallMarker.Restore(viewerDir);
             void BeforeChange()
             {
                 freeFiles();

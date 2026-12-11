@@ -59,6 +59,7 @@ public static class GameUpdate
         var failedList = MirrorDownloads.NameList(outcome.Failed.Select(f => f.Path).ToList());
         Log.Warning("Update {Product}: PlayOnline fallback for {Files}", product.Name, failedList);
         var r = new PolUpdater(product, n => names.Contains(n.Replace('\\', '/'))) { KeepLargeAddressAware = true, Connector = connector ?? DirectPatchConnector.Instance }.Run(progress, ct, Once, check);
+        if (product.Game == GameProduct.Viewer) InstallMarker.Restore(product.Folder);
         return r == PatchResult.UpToDate && outcome.Replaced > 0 ? PatchResult.Updated : r;
     }
 }
