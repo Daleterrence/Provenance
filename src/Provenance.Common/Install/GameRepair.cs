@@ -83,8 +83,7 @@ public sealed class GameRepair(MirrorClient client, string region)
             var slug = product.Game.Slug;
             Working?.Invoke(product.Game);
             Status?.Invoke($"Checking the {product.Name} version...");
-            var local = LocalVersion(product);
-            var server = await Task.Run(() => ServerVersion(product, local, ct), ct);
+            var server = await Task.Run(() => ServerVersion(product, "", ct), ct);
             var index = await client.GetIndexAsync(region, slug, server, ct);
             if (index is null)
             {
@@ -346,16 +345,6 @@ public sealed class GameRepair(MirrorClient client, string region)
         if (_changing) return;
         _changing = true;
         Changing?.Invoke();
-    }
-
-    private string LocalVersion(PatchProduct product)
-    {
-        try { return PatchVer.Read(product); }
-        catch (InvalidDataException ex)
-        {
-            Say($"the {product.Name} patch.ver cannot be read ({ex.Message}); the version check sends none");
-            return "";
-        }
     }
 
     private static bool VersionRight(PatchProduct product, string version)
