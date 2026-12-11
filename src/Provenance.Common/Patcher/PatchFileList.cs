@@ -22,9 +22,8 @@ public static class PatchFileList
 {
     private static readonly Regex LineRx = new(
         @"^(\S+) (-?\d+) (-?\d+) (-?\d+) (.+?\.slc) (\d+)(?: (.+?\.olc) (\d+))?\s*$", RegexOptions.CultureInvariant);
-    private static readonly Regex MarkerRx = new(@"__([A-Za-z0-9]{3})__", RegexOptions.CultureInvariant);
 
-    // a "__XXX__" region marker keeps the file only when XXX is tagFilter
+    // every "__XXX__" region marker has to be tagFilter for the file to stay, and they all come out of the name
     public static List<PatchFile> Parse(string text, string tagFilter)
     {
         var files = new List<PatchFile>();
@@ -75,7 +74,7 @@ public static class PatchFileList
                     "reset2" => BlockAttribute.Reset2,
                     "option" => BlockAttribute.Option,
                     "select" => BlockAttribute.Select,
-                    _ => throw new InvalidDataException($"patch.cfg: unknown block {line}"),
+                    _ => BlockAttribute.None,
                 };
             }
         }
@@ -84,14 +83,23 @@ public static class PatchFileList
 
     private static string? Filter(string name, string tagFilter)
     {
-        var m = MarkerRx.Match(name);
-        if (!m.Success) return name;
-        return m.Groups[1].Value.Equals(tagFilter, StringComparison.Ordinal) ? MarkerRx.Replace(name, "", 1) : null;
+        var sb = new StringBuilder(name.Length);
+        for (int i = 0; i < name.Length;)
+        {
+            if (i + 7 <= name.Length && name[i] == '_' && name[i + 1] == '_' && name[i + 5] == '_' && name[i + 6] == '_')
+            {
+                if (tagFilter.Length != 3 || string.CompareOrdinal(name, i + 2, tagFilter, 0, 3) != 0) return null;
+                i += 7;
+                continue;
+            }
+            sb.Append(name[i++]);
+        }
+        return sb.ToString();
     }
 
     public static string Write(IEnumerable<PatchFile> files)
     {
-        var sb = new StringBuilder("\n");
+        var sb = new StringBuilder();
         foreach (var f in files)
         {
             var wrap = f.Attribute == BlockAttribute.None ? null : f.Attribute.ToString();
@@ -102,6 +110,6 @@ public static class PatchFileList
             if (wrap != null) sb.Append("}\n");
             sb.Append('\n');
         }
-        return sb.Append("end\n\n").ToString();
+        return sb.Append("\nend\n\n").ToString();
     }
 }

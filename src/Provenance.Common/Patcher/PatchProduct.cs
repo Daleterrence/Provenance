@@ -34,7 +34,7 @@ public sealed record PatchProduct(GameProduct Game, string Host, string TagWire,
     {
         var own = Streams(region).ViewerHost;
         var other = Streams(region == PolRegion.Japan ? PolRegion.UnitedStates : PolRegion.Japan).ViewerHost;
-        var named = PolEnv.ValueIn(viewerDir, "PATCH_SERVER_DOMAIN");
+        var named = PolEnv.ValueIn(viewerDir, "PATCH_SERVER_DOMAIN", region);
         return named is null || !PolUpdater.IsPolHost(named) || named.Equals(other, StringComparison.OrdinalIgnoreCase) ? own : named;
     }
 

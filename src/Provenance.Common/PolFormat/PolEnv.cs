@@ -40,6 +40,9 @@ public static class PolEnv
 
     public static string? ValueIn(string viewerDir, string name) => FileIn(viewerDir) is { } path ? Value(path, name) : null;
 
+    public static string? ValueIn(string viewerDir, string name, PolRegion region) =>
+        Value(Path.Combine(viewerDir, region == PolRegion.Europe ? Path.Combine("EU", "env.dat") : Path.Combine("data", "utf", "env.dat")), name);
+
     private static readonly PolRegion[] ByArea = [PolRegion.Japan, PolRegion.UnitedStates, PolRegion.Europe];
 
     public static int AreaIndex(PolRegion region) => Array.IndexOf(ByArea, region);
