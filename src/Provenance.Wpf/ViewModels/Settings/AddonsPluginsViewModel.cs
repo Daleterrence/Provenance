@@ -124,7 +124,12 @@ public partial class AddonsPluginsViewModel : ObservableObject
 
     partial void OnCanChangeUseGlobalChanged(bool value) => OnPropertyChanged(nameof(UseGlobalEnabled));
 
-    partial void OnSearchChanged(string value) => Filter();
+    // the box's clear button hands over null, not an empty string
+    partial void OnSearchChanged(string value)
+    {
+        if (value is null) Search = "";
+        else Filter();
+    }
 
     public void VisibleChanged(bool visible)
     {
