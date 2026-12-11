@@ -115,9 +115,9 @@
             </Grid>
         </controls:TitleBar>
 
-        <Grid Grid.Row="1" ColumnDefinitions="210,*">
+        <Grid Grid.Row="1" ColumnDefinitions="Auto,*">
             <ListBox x:Name="Tabs" Background="{DynamicResource Surface.1}" BorderThickness="0,0,1,0" BorderBrush="{DynamicResource Border.Pane}" ItemContainerStyle="{StaticResource NavPage}"
-                     Padding="0,6" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto">
+                     MinWidth="210" Padding="0,6" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto">
                 <ListBox.GroupStyle>
                     <GroupStyle>
                         <GroupStyle.HeaderTemplate>

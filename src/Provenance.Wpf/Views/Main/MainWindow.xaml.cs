@@ -61,16 +61,18 @@ public partial class MainWindow : AppWindow
         return Tray.TryReuse(Vm) ? 1 : 0;
     }
 
-    private void FitWorkArea() => FitTo(SystemParameters.WorkArea.Size);
+    private const double DesignWidth = 1000, DesignHeight = 640;
 
+    private void FitWorkArea() => FitTo(Room(this).Size);
+
+    // from the size it's drawn for, as its own Width and Height have been capped to the room by now
     internal void FitTo(Size area)
     {
-        double scale = Math.Min(1.0, Math.Min((area.Width - 16) / Width, (area.Height - 16) / Height));
+        double scale = Math.Min(1.0, Math.Min((area.Width - 16) / DesignWidth, (area.Height - 16) / DesignHeight));
         if (scale >= 1.0 || Content is not FrameworkElement root) return;
         root.LayoutTransform = new ScaleTransform(scale, scale);
         root.UseLayoutRounding = false;
-        Width *= scale;
-        Height *= scale;
+        (Width, Height) = (DesignWidth * scale, DesignHeight * scale);
     }
 
     private void OnTagChanged() => Dispatcher.InvokeAsync(() => Vm?.TitleChanged());

@@ -6,22 +6,26 @@
         CloseOnEscape="False"
         Style="{StaticResource DialogCard}">
 
-    <StackPanel Margin="22,20,22,16">
-        <Grid ColumnDefinitions="Auto,*">
-            <Image Source="/Assets/provenance-256.png" Width="28" Height="28" VerticalAlignment="Top" RenderOptions.BitmapScalingMode="HighQuality" />
-            <TextBlock x:Name="StageText" Grid.Column="1" Text="Checking for Provenance updates..." Margin="12,4,0,0"
-                       FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" />
-        </Grid>
+    <Grid Margin="22,20,22,16" RowDefinitions="*,Auto">
+        <controls:BodyScroller>
+            <StackPanel>
+                <Grid ColumnDefinitions="Auto,*">
+                    <Image Source="/Assets/provenance-256.png" Width="28" Height="28" VerticalAlignment="Top" RenderOptions.BitmapScalingMode="HighQuality" />
+                    <TextBlock x:Name="StageText" Grid.Column="1" Text="Checking for Provenance updates..." Margin="12,4,0,0"
+                               FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" />
+                </Grid>
 
-        <ProgressBar x:Name="Bar" Margin="0,18,0,0" Height="6" Minimum="0" Maximum="100" IsIndeterminate="True"
-                     Foreground="{DynamicResource Primary}" Background="{DynamicResource Surface.1}" />
+                <ProgressBar x:Name="Bar" Margin="0,18,0,0" Height="6" Minimum="0" Maximum="100" IsIndeterminate="True"
+                             Foreground="{DynamicResource Primary}" Background="{DynamicResource Surface.1}" />
 
-        <TextBlock x:Name="DetailText" Margin="0,8,0,0" MinHeight="36" FontSize="12" Foreground="{DynamicResource Text.3}"
-                   TextWrapping="Wrap" />
+                <TextBlock x:Name="DetailText" Margin="0,8,0,0" MinHeight="36" FontSize="12" Foreground="{DynamicResource Text.3}"
+                           TextWrapping="Wrap" />
+            </StackPanel>
+        </controls:BodyScroller>
 
-        <StackPanel x:Name="Choices" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,4,0,0" Visibility="Collapsed">
+        <StackPanel Grid.Row="1" x:Name="Choices" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,4,0,0" Visibility="Collapsed">
             <Button x:Name="TryAgainButton" Style="{StaticResource PolButton}" Content="TRY AGAIN" Margin="0,0,8,0" Click="OnTryAgain" IsDefault="True" />
             <Button x:Name="CloseButton" Style="{StaticResource PolButton}" Content="CLOSE" Click="OnClose" />
         </StackPanel>
-    </StackPanel>
+    </Grid>
 </controls:AppWindow>
