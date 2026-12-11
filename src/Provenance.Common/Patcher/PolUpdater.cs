@@ -56,6 +56,12 @@ public sealed class PolUpdater(PatchProduct product, Func<string, bool>? only = 
         var a = session.Connect(ct);
         using var link = a.Link;
         var r = session.AskVersion(link, local, ct);
+        if (r.S0 == "unknown")
+        {
+            PatchVer.Drop(product.Folder);
+            throw Shown.Mark(new InvalidDataException(
+                $"PlayOnline's update server didn't recognise the installed {product.Name} version, so Provenance has reset it. Try again."));
+        }
         // the viewer queues a reconnect to s1, but an up to date check never gets that far, so it's kept for the next connection
         var next = session.Screen(r, a.Address) == RedirectDecision.Reconnect && r.S1 != a.Address.ToString()
             ? new PatchTarget(r.S1, product.Port)
