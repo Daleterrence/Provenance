@@ -44,10 +44,11 @@ public sealed class PatchSession(PatchProduct product, IPatchConnector connector
             ct.ThrowIfCancellationRequested();
             int len = (int)Math.Min(size - got, PatchProtocol.MaxRange);
             var data = PatchProtocol.ParseRange(link.Exchange(PatchProtocol.RangeRequest(got, len, product.TagWire, product.ProductId, path), ct), len).Span;
+            int n = data.Length;
             if (got == 0 && typeByte) { type = data[0]; data = data[1..]; }
             to.Write(data);
-            got += len;
-            moved?.Invoke(len);
+            got += n;
+            moved?.Invoke(n);
         }
         return type;
     }

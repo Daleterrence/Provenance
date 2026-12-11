@@ -87,6 +87,7 @@ public sealed class PolUpdater(PatchProduct product, Func<string, bool>? only = 
         using var link = session.Connect(ct).Link;
         progress?.Report(new PatchProgress(PatchPhase.Manifest, $"Getting the list of {product.Name} files...", -1));
         var manifest = FetchManifest(session, link, ct);
+        link.Dispose();
         if (only != null) manifest = manifest.Where(f => only(f.Name)).ToList();
         var decisions = Scan(manifest, manifestScan: true, local, progress, ct);
         var workIdx = Enumerable.Range(0, manifest.Count)
@@ -99,7 +100,6 @@ public sealed class PolUpdater(PatchProduct product, Func<string, bool>? only = 
             return PatchResult.UpToDate;
         }
 
-        link.Dispose();
         if (work.Count > 0)
         {
             long total = workIdx.Sum(i => decisions[i].Bytes);
@@ -226,16 +226,16 @@ public sealed class PolUpdater(PatchProduct product, Func<string, bool>? only = 
         }
 
         var workers = new DownloadWorkers(session, connections, product.Name, total, progress,
-            (link, f, moved, kept, token) => FetchOne(session, link, f, local, moved, kept, token));
+            (link, f, moved, kept, token) => FetchOne(session, link, f, local, moved, kept, token, ct));
         workers.Run(work.OrderByDescending(w => w.Bytes).Select(w => w.File), ct);
     }
 
-    private void FetchOne(PatchSession session, PatchServerLink link, PatchFile f, string local, Action<long> moved, Action kept, CancellationToken ct)
+    private void FetchOne(PatchSession session, PatchServerLink link, PatchFile f, string local, Action<long> moved, Action kept, CancellationToken wire, CancellationToken ct)
     {
-        session.KeepAliveIfIdle(link, Clock(), ct);
-        var d = Decide(f, manifestScan: false, local, ct);
-        if (d.Kind == Kind.Direct) Direct(session, link, f, moved, ct);
-        else if (d.Kind == Kind.Indirect) Indirect(session, link, f, d.From, d.FromTmp2, moved, kept, ct);
+        session.KeepAliveIfIdle(link, Clock(), wire);
+        var d = Decide(f, manifestScan: false, local, wire);
+        if (d.Kind == Kind.Direct) Direct(session, link, f, moved, wire, ct);
+        else if (d.Kind == Kind.Indirect) Indirect(session, link, f, d.From, d.FromTmp2, moved, kept, wire, ct);
     }
 
     private sealed class DownloadWorkers(PatchSession session, int connections, string productName, long total, IProgress<PatchProgress>? progress,
@@ -335,25 +335,25 @@ public sealed class PolUpdater(PatchProduct product, Func<string, bool>? only = 
         return session.Download(link, path, size, fs, typeByte, moved, ct);
     }
 
-    private void Direct(PatchSession session, PatchServerLink link, PatchFile f, Action<long> moved, CancellationToken ct)
+    private void Direct(PatchSession session, PatchServerLink link, PatchFile f, Action<long> moved, CancellationToken wire, CancellationToken ct)
     {
         var target = Local(f.Name);
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         string tmp = target + ".tmp", tmp2 = target + ".tmp2";
-        byte type = Fetch(session, link, f.Last.SlcPath, f.Last.SlcLen, tmp, typeByte: true, moved, ct);
+        byte type = Fetch(session, link, f.Last.SlcPath, f.Last.SlcLen, tmp, typeByte: true, moved, wire);
         PatchCodecs.DecodeSlc(type, tmp, tmp2, f.Last.Sig.Length, ct);
         File.Delete(tmp);
         Verify(tmp2, f.Last.Sig, $"{f.Name} failed its check after download.", ct);
     }
 
-    private void Indirect(PatchSession session, PatchServerLink link, PatchFile f, int from, bool baseIsTmp2, Action<long> moved, Action stepKept, CancellationToken ct)
+    private void Indirect(PatchSession session, PatchServerLink link, PatchFile f, int from, bool baseIsTmp2, Action<long> moved, Action stepKept, CancellationToken wire, CancellationToken ct)
     {
         var target = Local(f.Name);
         string tmp = target + ".tmp", tmp2 = target + ".tmp2", tmp3 = target + ".tmp3";
         for (int i = from; i < f.Lines.Count; i++)
         {
             var line = f.Lines[i];
-            Fetch(session, link, line.OlcPath!, line.OlcLen, tmp, typeByte: false, moved, ct);
+            Fetch(session, link, line.OlcPath!, line.OlcLen, tmp, typeByte: false, moved, wire);
             PatchCodecs.ApplyOlc(tmp, i == from && !baseIsTmp2 ? target : tmp2, tmp3, line.Sig.Length, ct);
             File.Delete(tmp);
             File.Move(tmp3, tmp2, overwrite: true);

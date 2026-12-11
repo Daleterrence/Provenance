@@ -96,7 +96,7 @@ public static class PatchProtocol
         if (f.Length < 28) throw new InvalidDataException("PlayOnline's update server sent a short file part.");
         int len = BinaryPrimitives.ReadInt32LittleEndian(f.AsSpan(20));
         int pathLen = BinaryPrimitives.ReadInt32LittleEndian(f.AsSpan(24));
-        if (len < 0 || len > MaxRange || len != requested || pathLen < 0 || 28L + pathLen + len > f.Length)
+        if (len <= 0 || len > requested || pathLen < 0 || 28L + pathLen + len > f.Length)
             throw new InvalidDataException("PlayOnline's update server sent a damaged file part.");
         return f.AsMemory(28 + pathLen, len);
     }
