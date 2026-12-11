@@ -24,17 +24,10 @@ internal sealed record GameStartLinks(
 internal sealed class GameStart(IDialogs dialogs, IWindowManager windows, ISettingsService settings, PolSession pol, GameLaunch launch,
                                 MainViewModel main, GameStartLinks links)
 {
-    private GameCheck? _knownCheck;
-
-    internal async Task PlayWithAsync(GameCheck? known)
+    internal async Task PlayWithAsync()
     {
-        _knownCheck = known;
-        try
-        {
-            if (main.Social.ShowRefresh) await PlayAsync();
-            else if (main.PlayCommand.CanExecute(null)) await main.PlayCommand.ExecuteAsync(null);
-        }
-        finally { _knownCheck = null; }
+        if (main.Social.ShowRefresh) await PlayAsync();
+        else if (main.PlayCommand.CanExecute(null)) await main.PlayCommand.ExecuteAsync(null);
     }
 
     internal async Task PlayAsync()
@@ -164,28 +157,30 @@ internal sealed class GameStart(IDialogs dialogs, IWindowManager windows, ISetti
     internal async Task<bool> UpdateGameAsync()
     {
         if (launch.GameFolders() is null) return true;
-        var known = _knownCheck;
-        _knownCheck = null;
         var ct = links.BeginCancellable("Updating FINAL FANTASY XI", "Checking for FINAL FANTASY XI updates...");
         var progress = new Progress<PatchProgress>(p => links.Report(LaunchProgress.Updating("Updating", p, 0.01, 0.99)));
         try
         {
-            var result = await launch.UpdateGameAsync(progress, ct, known);
+            var result = await launch.UpdateGameAsync(progress, ct);
             if (result.Done) return true;
             if (result.Cancelled)
             {
                 main.Notice.Show("The FINAL FANTASY XI update was stopped. Press Play to continue it.", "InformationOutline");
                 return false;
             }
-            var ex = result.Error!;
-            Log.Error(ex, "FINAL FANTASY XI update failed");
-            bool inUse = ex is UnauthorizedAccessException || ex.HResult is unchecked((int)0x80070020) or unchecked((int)0x80070021);
-            dialogs.Error("Couldn't update FINAL FANTASY XI",
-                inUse ? "One of the FINAL FANTASY XI files is in use, so it couldn't be updated. Close every FINAL FANTASY XI window, then press Play again."
-                      : ErrorText.Of(ex, "The FINAL FANTASY XI update didn't finish. Press Play to try again, and if it keeps happening, press Open logs to see what went wrong."),
-                offerLogs: !ErrorText.Ours(ex));
+            Log.Error(result.Error, "FINAL FANTASY XI update failed");
+            TellUpdateFailed(dialogs, result.Error!);
             return false;
         }
         finally { links.EndCancellable(); }
+    }
+
+    internal static void TellUpdateFailed(IDialogs dialogs, Exception ex)
+    {
+        bool inUse = ex is UnauthorizedAccessException || ex.HResult is unchecked((int)0x80070020) or unchecked((int)0x80070021);
+        dialogs.Error("Couldn't update FINAL FANTASY XI",
+            inUse ? "One of the FINAL FANTASY XI files is in use, so it couldn't be updated. Close every FINAL FANTASY XI window, then press Play again."
+                  : ErrorText.Of(ex, "The FINAL FANTASY XI update didn't finish. Press Play to try again, and if it keeps happening, press Open logs to see what went wrong."),
+            offerLogs: !ErrorText.Ours(ex));
     }
 }

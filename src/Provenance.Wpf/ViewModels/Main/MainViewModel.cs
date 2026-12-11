@@ -498,14 +498,14 @@ public partial class MainViewModel : ObservableObject
     }
 
     internal async Task<int> ConnectProfileAsync(Account p, PolAccount pol, SquareEnixAccount squareEnix, string otp,
-                                                 IProgress<LaunchProgress>? progress, CancellationToken token, Func<bool>? stillLean = null,
+                                                 IProgress<LaunchProgress>? progress, CancellationToken token, bool lean = false,
                                                  CommandLineTarget? commandLine = null)
     {
         var mine = commandLine is { } c && c.Account.Id == p.Id ? c : null;
         var platform = _pol.Platform;
         var pin = mine is null ? AccountProfiles.ToPin(_settings.Current, p, platform) : null;
-        int code = (await _launch.LogInAsync(new LaunchLogin(p, pol, squareEnix, otp, Accounts.EnsureHomeSlot(p), stillLean is not null, mine?.Profile,
-                                                             progress, PromptHandleName, stillLean, Platform: mine?.Platform,
+        int code = (await _launch.LogInAsync(new LaunchLogin(p, pol, squareEnix, otp, Accounts.EnsureHomeSlot(p), lean, mine?.Profile,
+                                                             progress, PromptHandleName, Platform: mine?.Platform,
                                                              Character: mine?.Character, World: mine?.World), token)).Code;
         if (code == 0 && pin is not null) AccountProfiles.Pin(_settings, p.Id, platform, pin);
         return code;
@@ -1026,7 +1026,7 @@ public partial class MainViewModel : ObservableObject
         });
         try
         {
-            int code = await ConnectProfileAsync(profile, pol, squareEnix, otp, progress, token, Lean.BeforePol(profile.Id, token), commandLine);
+            int code = await ConnectProfileAsync(profile, pol, squareEnix, otp, progress, token, Lean.Running, commandLine);
             NoteLogin(pol.PolId, code);
             if (code == 0 && Restarting is null && HookFiles.Dir is not null) Restart.Clear(profile.Id);
             await _ui.Flush();   // queued progress reports have to land first (yes, really)

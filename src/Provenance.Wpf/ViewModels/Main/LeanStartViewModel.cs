@@ -18,7 +18,7 @@ internal sealed record LeanStartLinks(
     Func<string?, Action<string>?, Task> BackUpGameSettings,
     Action<string> StartSocial,
     Action<PolSocialSnapshot> ApplySnapshot,
-    Func<GameCheck?, Task> Play,
+    Func<Task> Play,
     Action ShowFull,
     Action<string> Exit,
     Action GameUp);
@@ -32,7 +32,6 @@ internal sealed class LeanStartViewModel(IDialogs dialogs, IWindowManager window
     private const string NoticeTitle = "PlayOnline Notification";
 
     private bool _lean, _shown, _madeHandle;
-    private GameCheck? _check;
     private PolSocialSnapshot? _held;
     private Func<Task>? _next;
 
@@ -51,7 +50,6 @@ internal sealed class LeanStartViewModel(IDialogs dialogs, IWindowManager window
     internal bool Open(bool force = false)
     {
         _madeHandle = false;
-        _check = null;
         _held = null;
         _next = null;
         _lean = _shown = force ? Ready : Wanted;
@@ -96,36 +94,9 @@ internal sealed class LeanStartViewModel(IDialogs dialogs, IWindowManager window
         ShowFull();
     }
 
-    internal Func<bool>? BeforePol(string profileId, CancellationToken ct)
-    {
-        if (!_lean) return null;
-        return () =>
-        {
-            var said = new InlineProgress<PatchProgress>(p => ui.Post(() => links.Report(new LaunchProgress("Checking", p.Text))));
-            if (launch.CheckGame(said, ct) is not { } check) return true;
-            _check = check;
-            if (check.UpToDate) return true;
-            Log.Information("The game needs an update or couldn't be checked, so the login carries on in the full window");
-            ui.Run(() =>
-            {
-                Finish();
-                links.StartSocial(profileId);
-                _next = PlayAsync;
-            });
-            return false;
-        };
-    }
-
-    private GameCheck? TakeCheck()
-    {
-        var check = _check;
-        _check = null;
-        return check;
-    }
-
     private Task PlayAsync()
     {
-        if (main.Social.AccountNotice is not { } notice) return links.Play(TakeCheck());
+        if (main.Social.AccountNotice is not { } notice) return links.Play();
         dialogs.Info(NoticeTitle, notice);
         return Task.CompletedTask;
     }
@@ -135,7 +106,6 @@ internal sealed class LeanStartViewModel(IDialogs dialogs, IWindowManager window
         var next = _next;
         _next = null;
         if (next is not null) await next();
-        _check = null;
     }
 
     internal async Task<LeanEnd> AfterLogInAsync(string profileId, CancellationToken ct)
@@ -145,6 +115,7 @@ internal sealed class LeanStartViewModel(IDialogs dialogs, IWindowManager window
         _next = Fallback(snap);
         if (_next is null && await launch.PlaySwitchAsync(ct, fresh: true) is { PlayOn: false } off)
             _next = Told(() => dialogs.Error(CantStart, PlaySwitch.Text(off)));
+        if (_next is null && !await UpdateGameAsync(ct)) return new(LoginCodes.Cancelled, null, false);
         if (_next is null)
         {
             if (await StartGameAsync(profileId) is { } end) return end;
@@ -171,6 +142,22 @@ internal sealed class LeanStartViewModel(IDialogs dialogs, IWindowManager window
         if (AccountRules.PlayGateFailure(snap) is { } gate) return Told(() => dialogs.Error(CantStart, gate.Text));
         if (_madeHandle || PreLaunchLink.AnyUnlinked(snap)) return PlayAsync;
         return null;
+    }
+
+    private async Task<bool> UpdateGameAsync(CancellationToken ct)
+    {
+        var said = new InlineProgress<PatchProgress>(p => ui.Post(() => links.Report(new LaunchProgress("Checking", p.Text))));
+        var check = await Task.Run(() => launch.CheckGame(said, ct));
+        if (ct.IsCancellationRequested) return false;
+        if (check is null or { UpToDate: true }) return true;
+        links.NewProgress("Updating FINAL FANTASY XI", "Checking for FINAL FANTASY XI updates...");
+        var progress = new Progress<PatchProgress>(p => links.Report(LaunchProgress.Updating("Updating", p, 0.01, 0.99)));
+        var result = await launch.UpdateGameAsync(progress, ct, check);
+        if (result.Cancelled || ct.IsCancellationRequested) return false;
+        if (result.Done) return true;
+        Log.Error(result.Error, "FINAL FANTASY XI update failed, so the login carries on in the full window");
+        _next = Told(() => GameStart.TellUpdateFailed(dialogs, result.Error!));
+        return true;
     }
 
     private static Func<Task> Told(Action tell) => () =>

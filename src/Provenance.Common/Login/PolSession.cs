@@ -268,8 +268,6 @@ public sealed partial class PolSession : IDisposable
             progress?.Report(LaunchProgress.Cancelled(launch.End()));
             return LoginCodes.Cancelled;
         }
-        if (request.Options.Lean && request.BeforePol is { } stillLean && !stillLean())
-            request = request with { Options = request.Options with { Lean = false } };
         if (ct.IsCancellationRequested) return Cancelled();
         // the hook patches fixed offsets in pol.exe and polcore.dll, so both stay locked until the login ends
         stage.ViewerHold = HoldForLogin(stage.ViewerDir, launch, ct, out var buildProblem);
