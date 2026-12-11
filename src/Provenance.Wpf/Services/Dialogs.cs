@@ -29,7 +29,10 @@ public interface IDialogs
     ChatRoomForm? AskRoom(IReadOnlyList<ChatZone> zones, int zone, IReadOnlyList<ChatCategory> categories, Func<string, bool> confirm,
                           Func<int, string, string> text);
     ChatRoomSettings? AskRoomSettings(ChatRoomSettings now, IReadOnlyList<ChatCategory> categories, Func<int, string, string> text);
+    AshitaUpdateAnswer AskAshitaUpdate(string body, bool offerUpdate, bool offerTurnOff);
 }
+
+public enum AshitaUpdateAnswer { Update, Later, TurnOff }
 
 public static class DialogsExtensions
 {
@@ -92,4 +95,7 @@ public sealed class WpfDialogs : IDialogs
 
     public ChatRoomSettings? AskRoomSettings(ChatRoomSettings now, IReadOnlyList<ChatCategory> categories, Func<int, string, string> text) =>
         RoomSettingsDialog.Prompt(WindowOwner.Find(), now, categories, text);
+
+    public AshitaUpdateAnswer AskAshitaUpdate(string body, bool offerUpdate, bool offerTurnOff) =>
+        AshitaUpdateDialog.Prompt(WindowOwner.Find(), body, offerUpdate, offerTurnOff);
 }

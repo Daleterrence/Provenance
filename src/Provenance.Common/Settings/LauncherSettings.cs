@@ -53,6 +53,8 @@ public sealed class LauncherSettings
     public ThirdPartyHook ThirdPartyHookPlatform { get; set; } = ThirdPartyHook.None;
     public string AshitaPath { get; set; } = "";
     public string AshitaBootConfig { get; set; } = "";
+    public bool AshitaUpdateCheck { get; set; } = true;
+    public string AshitaUpdateFailureTold { get; set; } = "";
     public string WindowerPath { get; set; } = "";
     public string WindowerProfile { get; set; } = "";
     public Dictionary<string, WindowerAddonList> WindowerAddonLists { get; set; } = [];

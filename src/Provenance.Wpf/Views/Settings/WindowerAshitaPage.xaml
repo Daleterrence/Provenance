@@ -37,6 +37,20 @@
                     </TextBlock.Style>
                 </TextBlock>
 
+                <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <HeaderedContentControl Header="Check for Ashita updates"
+                                                Tag="Provenance can check for updates to Ashita when you start it. Nothing is changed without your confirmation, and this does not include addons or plugins.">
+                            <ToggleButton Style="{StaticResource Switch}" IsChecked="{Binding Hooks.AshitaUpdateCheck}"
+                                          AutomationProperties.Name="Check for Ashita updates" />
+                        </HeaderedContentControl>
+                        <HeaderedContentControl Header="Manual check" Tag="Checks for an Ashita update straight away, whether or not the switch above is on.">
+                            <Button Content="CHECK FOR UPDATES" Style="{StaticResource PolButton}" FontSize="12"
+                                    Command="{Binding Hooks.CheckAshitaUpdateCommand}" />
+                        </HeaderedContentControl>
+                    </StackPanel>
+                </Border>
+
                 <TextBlock Text="Boot configuration settings" Style="{StaticResource Section}" Margin="0,8,0,10" />
                 <Border Style="{StaticResource Card}" IsEnabled="{Binding Ashita.AshitaCardEnabled}">
                     <StackPanel>

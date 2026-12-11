@@ -51,6 +51,7 @@ public static class AshitaLauncher
         var target = PlayTarget.For(s, profile, ThirdPartyHook.Ashita);
         string? dir = target.Dir;
         if (dir is null) return Fail("Couldn't find Ashita. Set its folder in Settings, under Windower/Ashita.");
+        if (AshitaUpdater.Default() is { } update && !update.SafeToStart()) return Fail(AshitaUpdateText.Unfinished);
 
         string? boot = target.Profile.Length > 0 ? target.Profile : null;
         if (boot is not null && !AshitaBootFiles.IsBootFileName(boot))

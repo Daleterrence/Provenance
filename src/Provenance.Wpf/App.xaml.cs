@@ -1,8 +1,11 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Input;
+using Provenance.Common;
 using Provenance.Common.Credentials;
 using Provenance.Common.Feeds;
 using Provenance.Common.Game;
+using Provenance.Common.Game.Ashita;
 using Provenance.Common.Game.Windower;
 using Provenance.Common.Hook;
 using Provenance.Common.Logging;
@@ -128,16 +131,52 @@ public partial class App : Application
             noAutoLogin = shift || args.NoAutoLogin;
         }
         else StartPolEarly(() => ScreenSaver.Note(settings), pol.Records.EndOrphans, () => { });
+        StartAshitaUpdates(settings);
         var mainVm = ShowMainWindow(credentials, settings, pol, noAutoLogin, commandLine, restart);
         CatchUpHookLogs();
         HideOldCharacterIds();
-        _ = SelfUpdate.TellIfUpdateWaiting(mainVm.UpdateNotice);
+        var appUpdate = SelfUpdate.TellIfUpdateWaiting(mainVm.UpdateNotice);
         SelfUpdate.TellIfHeldBack(args, mainVm.Notice);
         StartMainViewModel(mainVm, noAutoLogin);
+        if (mainVm.News.WindowShown) CheckAshitaAfter(appUpdate);
         _ = Dispatcher.InvokeAsync(() => LogsNotice.Tell(WpfDialogs.Default, Program.LogsProblem));
     }
 
     internal static bool ReusesTrayCopy(LaunchArgs args) => !args.AfterUpdate && !args.FromCommandLine;
+
+    internal static AshitaUpdateService? AshitaUpdates { get; private set; }
+
+    private Task _ashitaStaged = Task.CompletedTask;
+
+    private void StartAshitaUpdates(SettingsService settings)
+    {
+        if (AshitaUpdater.Default() is not { } updater) return;
+        var updates = AshitaUpdates = new AshitaUpdateService(settings, WpfDialogs.Default,
+            () => Dispatcher.Invoke(() => _main is { } vm && (vm.IsLaunching || vm.Multi.Running)), OtherCopiesRunning,
+            new AshitaGitHub(), updater, run => Dispatcher.Invoke(run));
+        _ashitaStaged = Task.Run(() => Quietly(() => updates.ApplyStagedAtStartAsync(CancellationToken.None)));
+    }
+
+    private void CheckAshitaAfter(Task appUpdate)
+    {
+        if (AshitaUpdates is not { } updates) return;
+        _ = Task.Run(async () =>
+        {
+            await Task.WhenAny(appUpdate);
+            await _ashitaStaged;
+            await Quietly(() => updates.StartupCheckAsync(CancellationToken.None));
+        });
+    }
+
+    private static async Task Quietly(Func<Task> run)
+    {
+        try { await run(); }
+        catch (Exception ex) { Log.Warning(ex, "Ashita update couldn't run"); }
+    }
+
+    private static bool OtherCopiesRunning() =>
+        Environment.ProcessPath is { } own &&
+        TrayCopy.OtherCopies(TrayCopy.Running(Path.GetFileNameWithoutExtension(own)), Environment.ProcessId, own).Count > 0;
 
     // another program starting Provenance may well have Shift down, and Shift would switch Log In Automatically off
     internal static bool ShiftAtStart(LaunchArgs args, Func<bool> shiftDown) => !args.FromCommandLine && (shiftDown() || args.ShiftHeld);

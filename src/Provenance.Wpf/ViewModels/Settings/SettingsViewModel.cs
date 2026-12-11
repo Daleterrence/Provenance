@@ -56,6 +56,7 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
         Hooks.Saved += SyncGame;
         Hooks.ProfileEdited += RetargetGameAfterEdit;
         Ashita.Renamed += AshitaRenamed;
+        if (App.AshitaUpdates is { } updates) updates.TurnedOff += Hooks.AshitaCheckTurnedOff;
         _holdPrestarts = holdPrestarts;
         _feeds = feeds;
         _feedRegionIndex = Math.Max(0, Array.IndexOf(FeedRegionCodes,
@@ -289,6 +290,7 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
         _blockTimer?.Stop();
         _session.PhaseChanged -= OnPhaseChanged;
         _session.RunChanged -= MultiRunChanged;
+        if (App.AshitaUpdates is { } updates) updates.TurnedOff -= Hooks.AshitaCheckTurnedOff;
     }
 
     public void MultiRunChanged()

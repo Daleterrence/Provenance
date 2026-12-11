@@ -54,6 +54,7 @@ public partial class HookSettings : ObservableObject, IProfileHost
 
     [ObservableProperty] private ThirdPartyHook _hook;
     [ObservableProperty] private string _ashitaPath = string.Empty;
+    [ObservableProperty] private bool _ashitaUpdateCheck = true;
     [ObservableProperty] private string _windowerPath = string.Empty;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(SelectedProfile))] private HookProfileItem? _ashitaBootConfig;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(SelectedProfile))] private HookProfileItem? _windowerProfile;
@@ -105,6 +106,7 @@ public partial class HookSettings : ObservableObject, IProfileHost
         var s = _settings.Current;
         Hook = s.ThirdPartyHookPlatform;
         AshitaPath = AshitaInstall.Detect(s.AshitaPath) ?? s.AshitaPath;
+        AshitaUpdateCheck = s.AshitaUpdateCheck;
         WindowerPath = WindowerInstall.Detect(s.WindowerPath) ?? s.WindowerPath;
         _loading = false;
         var account = AccountProfiles.Find(s, _context.Account());
@@ -270,6 +272,7 @@ public partial class HookSettings : ObservableObject, IProfileHost
     partial void OnAshitaPathChanged(string value)
     {
         OpenAshitaFolder.Refresh();
+        CheckAshitaUpdateCommand.NotifyCanExecuteChanged();
         if (_loading) return;
         RefreshThirdPartyHookLists();
         SaveThirdPartyHook();
@@ -284,6 +287,34 @@ public partial class HookSettings : ObservableObject, IProfileHost
         SaveThirdPartyHook();
         WindowerReload?.Invoke();
     }
+
+    partial void OnAshitaUpdateCheckChanged(bool value)
+    {
+        if (!_loading) _settings.SaveChange(s => s.AshitaUpdateCheck = value);
+    }
+
+    internal void AshitaCheckTurnedOff()
+    {
+        bool was = _loading;
+        _loading = true;
+        AshitaUpdateCheck = false;
+        _loading = was;
+    }
+
+    internal Func<CancellationToken, Task>? CheckAshitaForTest { get; set; }
+
+    [RelayCommand(CanExecute = nameof(CanCheckAshitaUpdate))]
+    private async Task CheckAshitaUpdateAsync()
+    {
+        try
+        {
+            if (CheckAshitaForTest is { } check) await check(CancellationToken.None);
+            else if (App.AshitaUpdates is { } updates && AshitaDir is { } dir) await updates.CheckNowAsync(dir, CancellationToken.None);
+        }
+        catch (Exception ex) { Log.Warning(ex, "Ashita update couldn't run"); }
+    }
+
+    private bool CanCheckAshitaUpdate() => AshitaDir is not null;
 
     [RelayCommand]
     private void BrowseAshita() { if (_dialogs.PickFolder(AshitaInstall.BrowseTitle) is { } d) AshitaPath = d; }
