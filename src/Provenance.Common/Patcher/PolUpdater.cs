@@ -18,6 +18,8 @@ public sealed record VersionCheck(string Local, string Server, IPEndPoint? Endpo
 
     public bool FromMirror => Endpoint is null;
 
+    public PatchTarget? Next { get; init; }
+
     internal static VersionCheck Mirror(string local) => new(local, local, null);
 }
 
@@ -52,20 +54,14 @@ public sealed class PolUpdater(PatchProduct product, Func<string, bool>? only = 
         product.CheckStream();
         var session = new PatchSession(product, Connector);
         var a = session.Connect(ct);
-        var link = a.Link;
-        var ep = new IPEndPoint(a.Address, product.Port);
-        try
-        {
-            var r = session.AskVersion(link, local, ct);
-            if (session.Screen(r, a.Address) == RedirectDecision.Reconnect && session.Follow(r, link, ct) is { } next)
-            {
-                link = next.Link;
-                ep = new IPEndPoint(next.Address, product.Port);
-            }
-            if (r.Server.Length == 0) throw new InvalidDataException("PlayOnline's update server sent no version.");
-            return new VersionCheck(local, r.Server, ep);
-        }
-        finally { link.Dispose(); }
+        using var link = a.Link;
+        var r = session.AskVersion(link, local, ct);
+        // the viewer queues a reconnect to s1, but an up to date check never gets that far, so it's kept for the next connection
+        var next = session.Screen(r, a.Address) == RedirectDecision.Reconnect && r.S1 != a.Address.ToString()
+            ? new PatchTarget(r.S1, product.Port)
+            : new PatchTarget(product.Host, product.Port, a.Address);
+        if (r.Server.Length == 0) throw new InvalidDataException("PlayOnline's update server sent no version.");
+        return new VersionCheck(local, r.Server, new IPEndPoint(a.Address, product.Port)) { Next = next };
     }
 
     public PatchResult Run(IProgress<PatchProgress>? progress, CancellationToken ct, Action? beforeChange = null, VersionCheck? check = null)
@@ -81,7 +77,7 @@ public sealed class PolUpdater(PatchProduct product, Func<string, bool>? only = 
         var ep = check.Endpoint ?? throw new InvalidOperationException($"The {product.Name} version check didn't come from PlayOnline, so there's nowhere to download from.");
         beforeChange?.Invoke();
 
-        var session = new PatchSession(product, Connector, pinned: ep.Address);
+        var session = new PatchSession(product, Connector, target: check.Next ?? new PatchTarget(product.Host, product.Port, ep.Address));
         using var link = session.Connect(ct).Link;
         progress?.Report(new PatchProgress(PatchPhase.Manifest, $"Getting the list of {product.Name} files...", -1));
         var manifest = FetchManifest(session, link, ct);

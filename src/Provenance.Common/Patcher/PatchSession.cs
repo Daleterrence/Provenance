@@ -2,12 +2,12 @@ using System.Net;
 
 namespace Provenance.Common.Patcher;
 
-public sealed class PatchSession(PatchProduct product, IPatchConnector connector, string serverName = "update server", IPAddress? pinned = null)
+public sealed class PatchSession(PatchProduct product, IPatchConnector connector, string serverName = "update server", PatchTarget? target = null)
 {
     public const long KeepAliveMs = 60_000;
     public const long MaxFileListBytes = 256L << 20;
 
-    public PatchTarget Target { get; private set; } = new(product.Host, product.Port, pinned);
+    public PatchTarget Target { get; private set; } = target ?? new(product.Host, product.Port);
 
     public PatchConnection Connect(CancellationToken ct) =>
         connector.Open(Target, null, ct) ?? throw new InvalidOperationException("The patch connector gave no connection.");
