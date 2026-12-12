@@ -1,3 +1,4 @@
+using Provenance.Common.Install;
 using Provenance.Common.Mirror;
 using Provenance.Common.PolFormat;
 using Provenance.Common.Settings;
@@ -13,6 +14,8 @@ public sealed class MirrorCheck
     internal TimeSpan FailedLifetime { get; init; } = TimeSpan.FromSeconds(30);
     internal TimeSpan FetchLimit { get; init; } = TimeSpan.FromSeconds(10);
     internal TimeSpan WaitLimit { get; init; } = TimeSpan.FromSeconds(3);
+    internal TimeSpan SeWait { get; init; } = TimeSpan.FromSeconds(3);
+    internal Func<PolUpdater, string, CancellationToken, VersionCheck> AskSe { get; init; } = (updater, local, ct) => updater.Check(local, ct, reset: false);
     internal Func<long> Clock { get; init; } = () => Environment.TickCount64;
 
     private sealed class Entry(Task<MirrorPointer?> task)
@@ -24,6 +27,7 @@ public sealed class MirrorCheck
     private readonly Func<string, CancellationToken, Task<MirrorPointer?>> _fetch;
     private readonly object _gate = new();
     private readonly Dictionary<string, Entry> _byFolder = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Task<VersionCheck?>> _seAsked = new(StringComparer.Ordinal);
 
     internal MirrorCheck(Func<string, CancellationToken, Task<MirrorPointer?>> fetch) => _fetch = fetch;
 
@@ -45,14 +49,47 @@ public sealed class MirrorCheck
         var product = updater.Product;
         product.CheckStream();
         var local = PatchVer.ReadOrEmpty(product);
+        lock (_gate) _seAsked.Remove(product.Folder);
         if (Answer(product, local, ct) is { } mirror)
         {
             Log.Information("{Product} version check: the mirror answered {Version}", product.Name, mirror.Server);
+            // the mirror can lag SE after a patch, so SE is asked on the side and the answer is read before the game starts
+            if (product.Game == GameProduct.Game)
+                lock (_gate) _seAsked[product.Folder] = Task.Run(() => Se(updater, local));
             return mirror;
         }
         var check = updater.Check(local, ct);
         Log.Information("{Product} version check: PlayOnline answered {Version}, installed {Local}", product.Name, check.Server, check.Local);
         return check;
+    }
+
+    private VersionCheck? Se(PolUpdater updater, string local)
+    {
+        try
+        {
+            using var limit = new CancellationTokenSource(FetchLimit);
+            return AskSe(updater, local, limit.Token);
+        }
+        catch (Exception e)
+        {
+            Log.Information("{Product} version check: PlayOnline wasn't reached behind the mirror's answer: {Reason}", updater.Product.Name, e.Message);
+            return null;
+        }
+    }
+
+    public VersionCheck? SeAnswer(PatchProduct product, CancellationToken ct)
+    {
+        Task<VersionCheck?>? asked;
+        lock (_gate)
+            if (!_seAsked.Remove(product.Folder, out asked)) return null;
+        if (!asked.Wait(SeWait, ct))
+        {
+            Log.Information("{Product} version check: PlayOnline hadn't answered in {Seconds}s, starting on the mirror's answer", product.Name, SeWait.TotalSeconds);
+            return null;
+        }
+        if (asked.Result is not { UpToDate: false } se) return null;
+        Log.Information("{Product} version check: PlayOnline answered {Version} after the mirror's {Local}", product.Name, se.Server, se.Local);
+        return se;
     }
 
     internal VersionCheck? Answer(PatchProduct product, string local, CancellationToken ct)

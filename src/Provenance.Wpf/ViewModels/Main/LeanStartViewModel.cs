@@ -150,7 +150,11 @@ internal sealed class LeanStartViewModel(IDialogs dialogs, IWindowManager window
         var said = new InlineProgress<PatchProgress>(p => ui.Post(() => links.Report(new LaunchProgress("Checking", p.Text))));
         var check = await Task.Run(() => launch.CheckGame(said, ct));
         if (ct.IsCancellationRequested) return false;
-        if (check is null or { UpToDate: true }) return true;
+        return check is null or { UpToDate: true } || await UpdateGameAsync(check, ct);
+    }
+
+    private async Task<bool> UpdateGameAsync(GameCheck check, CancellationToken ct)
+    {
         links.NewProgress("Updating FINAL FANTASY XI", "Checking for FINAL FANTASY XI updates...");
         var progress = new Progress<PatchProgress>(p => links.Report(LaunchProgress.Updating("Updating", p, 0.01, 0.99)));
         var result = await launch.UpdateGameAsync(progress, ct, check);
@@ -175,6 +179,11 @@ internal sealed class LeanStartViewModel(IDialogs dialogs, IWindowManager window
         launch.WriteOptions(profileId);
         links.NewProgress("Starting FINAL FANTASY XI", "Starting FINAL FANTASY XI...");
         await links.BackUpGameSettings(null, text => links.Report(new LaunchProgress("Starting game", text)));
+        if (await launch.SeAnswerAsync(CancellationToken.None) is { } se)
+        {
+            if (!await UpdateGameAsync(se, CancellationToken.None) || _next is not null) return null;
+            links.NewProgress("Starting FINAL FANTASY XI", "Starting FINAL FANTASY XI...");
+        }
         links.Report(new LaunchProgress("Starting game", "Starting FINAL FANTASY XI...", 0.5));
         var signal = launch.SignalPlay();
         if (!signal.Sent)

@@ -81,6 +81,17 @@ internal sealed class GameStart(IDialogs dialogs, IWindowManager windows, ISetti
         launch.WriteOptions(main.Accounts.SessionProfileId);
         links.NewProgress("Starting FINAL FANTASY XI", "Starting FINAL FANTASY XI...");
         await BackUpGameSettingsAsync(null, text => main.ProgressText = text);
+        if (await launch.SeAnswerAsync(CancellationToken.None) is { } se)
+        {
+            links.SetPhase(SessionPhase.UpdatingGame);
+            if (!await UpdateGameAsync(se))
+            {
+                links.SetPhase(SessionPhase.LoggedIn);
+                return;
+            }
+            links.SetPhase(SessionPhase.StartingGame);
+            links.NewProgress("Starting FINAL FANTASY XI", "Starting FINAL FANTASY XI...");
+        }
         links.Report(new LaunchProgress("Starting game", "Starting FINAL FANTASY XI...", 0.5));
         var signal = launch.SignalPlay();
         if (!signal.Sent)
@@ -154,14 +165,14 @@ internal sealed class GameStart(IDialogs dialogs, IWindowManager windows, ISetti
             main.Notice.Show(problem, "AlertCircleOutline", stays: true);
     }
 
-    internal async Task<bool> UpdateGameAsync()
+    internal async Task<bool> UpdateGameAsync(GameCheck? known = null)
     {
         if (launch.GameFolders() is null) return true;
         var ct = links.BeginCancellable("Updating FINAL FANTASY XI", "Checking for FINAL FANTASY XI updates...");
         var progress = new Progress<PatchProgress>(p => links.Report(LaunchProgress.Updating("Updating", p, 0.01, 0.99)));
         try
         {
-            var result = await launch.UpdateGameAsync(progress, ct);
+            var result = await launch.UpdateGameAsync(progress, ct, known);
             if (result.Done) return true;
             if (result.Cancelled)
             {

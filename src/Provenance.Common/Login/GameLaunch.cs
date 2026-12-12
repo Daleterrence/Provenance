@@ -52,6 +52,7 @@ public sealed class GameLaunch(PolSession pol, ISettingsService settings)
     internal Func<(string Ffxi, string Viewer, PolRegion Region)?>? FolderSeam { get; init; }
     internal Func<string, string, PolRegion, VersionCheck?, IProgress<PatchProgress>?, CancellationToken, PatchResult>? UpdateSeam { get; init; }
     internal Func<string, string, PolRegion, IProgress<PatchProgress>?, CancellationToken, VersionCheck>? CheckSeam { get; init; }
+    internal Func<string, string, PolRegion, CancellationToken, VersionCheck?>? SeAnswerSeam { get; init; }
     internal Func<CancellationToken, Task<GoFullResult>>? GoFullSeam { get; init; }
     internal Action? SignalPlaySeam { get; init; }
     internal Action<string?>? WriteOptionsSeam { get; init; }
@@ -127,6 +128,14 @@ public sealed class GameLaunch(PolSession pol, ISettingsService settings)
         try { return new((CheckSeam ?? PolUpdates.CheckFfxi)(dirs.Ffxi, dirs.Viewer, dirs.Region, progress, ct), null); }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { return null; }
         catch (Exception ex) { return new(null, ex); }
+    }
+
+    public async Task<GameCheck?> SeAnswerAsync(CancellationToken ct)
+    {
+        if (GameFolders() is not { } dirs) return null;
+        var answer = SeAnswerSeam ?? PolUpdates.SeAnswerFfxi;
+        try { return await Task.Run(() => answer(dirs.Ffxi, dirs.Viewer, dirs.Region, ct), ct) is { } se ? new(se, null) : null; }
+        catch (OperationCanceledException) { return null; }
     }
 
     public async Task<string?> FinishWindowerUpdateAsync(Action<string>? saying, CancellationToken ct = default)

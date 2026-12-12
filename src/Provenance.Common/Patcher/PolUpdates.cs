@@ -63,6 +63,9 @@ public static class PolUpdates
             return MirrorCheck.Shared.Check(new PolUpdater(product), ct);
         });
 
+    public static VersionCheck? SeAnswerFfxi(string ffxiDir, string viewerDir, PolRegion region, CancellationToken ct) =>
+        MirrorCheck.Shared.SeAnswer(PatchProduct.Ffxi(ffxiDir, viewerDir, region), ct);
+
     internal static Func<ProcessStamp, bool> IsViewerPol { get; set; } = stamp => stamp.IsViewerPol();
 
     private static bool AnyPol(Func<Process, bool> match)

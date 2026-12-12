@@ -372,7 +372,7 @@ public partial class MultiRunViewModel : ObservableObject, IMultiRunHost
         var playSwitch = await _launch.PlaySwitchAsync(token);
         if (playSwitch is { PlayOn: false, PatchOn: false }) return await LetGo(AccountFailureKind.CantPlay, PlaySwitch.Text(playSwitch));
 
-        if (_launch.GameFolders() is not null)
+        async Task<AccountFailure?> UpdateAsync(GameCheck? known = null)
         {
             string eta = "";
             var left = new PhaseTimeLeft(text => eta = text);
@@ -388,7 +388,7 @@ public partial class MultiRunViewModel : ObservableObject, IMultiRunHost
                 });
             });
             GameUpdateResult update;
-            try { update = await _launch.UpdateGameAsync(patch, token); }
+            try { update = await _launch.UpdateGameAsync(patch, token, known); }
             finally { left.Clear(); }
             if (!update.Done)
             {
@@ -398,7 +398,9 @@ public partial class MultiRunViewModel : ObservableObject, IMultiRunHost
                                    ErrorText.Of(update.Error!, "The FINAL FANTASY XI update didn't finish."));
             }
             SetRunStatus($"{account.Name} is logged in. Starting the game {step}...");
+            return null;
         }
+        if (_launch.GameFolders() is not null && await UpdateAsync() is { } failed) return failed;
         if (!playSwitch.PlayOn) return await LetGo(AccountFailureKind.CantPlay, PlaySwitch.Text(playSwitch));
         if (token.IsCancellationRequested) return await Stopped();
         if (await LinkForRunAsync(account, Pause, Kick, token) is { } notLinked)
@@ -412,6 +414,8 @@ public partial class MultiRunViewModel : ObservableObject, IMultiRunHost
             if (token.IsCancellationRequested) return await Stopped();
             SetRunStatus($"{account.Name} is logged in. Starting the game {step}...");
         }
+        if (await _launch.SeAnswerAsync(token) is { } se && await UpdateAsync(se) is { } late) return late;
+        if (token.IsCancellationRequested) return await Stopped();
         var signal = _launch.SignalPlay();
         if (!signal.Sent)
         {

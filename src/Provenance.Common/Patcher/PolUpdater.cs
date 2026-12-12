@@ -49,7 +49,7 @@ public sealed class PolUpdater(PatchProduct product, Func<string, bool>? only = 
 
     public VersionCheck Check(CancellationToken ct) => Check(PatchVer.Read(product), ct);
 
-    public VersionCheck Check(string local, CancellationToken ct)
+    public VersionCheck Check(string local, CancellationToken ct, bool reset = true)
     {
         product.CheckStream();
         var session = new PatchSession(product, Connector);
@@ -58,7 +58,7 @@ public sealed class PolUpdater(PatchProduct product, Func<string, bool>? only = 
         var r = session.AskVersion(link, local, ct);
         if (r.S0 == "unknown")
         {
-            PatchVer.Drop(product.Folder);
+            if (reset) PatchVer.Drop(product.Folder);
             throw Shown.Mark(new InvalidDataException(
                 $"PlayOnline's update server didn't recognise the installed {product.Name} version, so Provenance has reset it. Try again."));
         }
