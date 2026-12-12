@@ -12,12 +12,14 @@ public static partial class AddonIndexCodec
 {
     private const int Format = 1;
     private const int MaxJson = 64 << 20;
-    private const int MaxEntries = 1_000_000;
+    internal const int MaxEntries = 4_000_000;
     private static readonly byte[] Marker = "PXA1"u8.ToArray();
 
-    public static byte[] Write(AddonIndex index)
+    public static byte[] Write(AddonIndex index) => Write(index, MaxEntries);
+
+    internal static byte[] Write(AddonIndex index, int maxEntries)
     {
-        Validate(index);
+        Validate(index, maxEntries);
         using var ms = new MemoryStream();
         using (var w = new Utf8JsonWriter(ms))
         {
@@ -44,7 +46,7 @@ public static partial class AddonIndexCodec
             if (root.GetProperty("format").GetInt32() != Format) return null;
             var left = new[] { maxEntries };
             var index = new AddonIndex(Date(root.GetProperty("built")), [.. root.GetProperty("repos").EnumerateArray().Select(r => ReadRepo(r, left))]);
-            Validate(index);
+            Validate(index, maxEntries);
             return index;
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException or FormatException
@@ -185,7 +187,7 @@ public static partial class AddonIndexCodec
     private static DateTimeOffset Date(JsonElement e) =>
         DateTimeOffset.Parse(e.GetString() ?? "", CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
 
-    private static void Validate(AddonIndex index)
+    private static void Validate(AddonIndex index, int maxEntries)
     {
         foreach (var r in index.Repos)
         {
@@ -217,6 +219,8 @@ public static partial class AddonIndexCodec
                 }
             }
         }
+        var files = index.Repos.Sum(r => r.Addons.Sum(a => a.Versions.Sum(v => (long)v.Files.Count)));
+        Require(files <= maxEntries, $"the versions add up to {files} files, over the {maxEntries} the app reads");
     }
 
     private static void Require(bool ok, string why)
