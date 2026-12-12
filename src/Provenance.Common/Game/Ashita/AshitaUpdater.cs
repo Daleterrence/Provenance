@@ -8,8 +8,6 @@ public sealed record AshitaStage(string AshitaDir, string TreeSha, IReadOnlyList
 
 public sealed class AshitaUpdater(string stateDir)
 {
-    private const int SharingViolation = 32, LockViolation = 33, MappedFile = 1224;
-
     private string StagedDir => Path.Combine(stateDir, "staged");
     private string StagedFiles => Path.Combine(StagedDir, "files");
     private string StageFile => Path.Combine(StagedDir, "stage.json");
@@ -87,7 +85,7 @@ public sealed class AshitaUpdater(string stateDir)
             if (AshitaCompare.AddOnly(entry.Path) && File.Exists(target)) continue;
             moves.Add((target, StagedPath(entry)));
         }
-        if (moves.Any(m => InUse(m.Target))) return AshitaApply.InUse;
+        if (moves.Any(m => AshitaFiles.InUse(m.Target))) return AshitaApply.InUse;
 
         var done = new List<(string Target, string? Backup, FileAttributes Was)>();
         var made = new List<string>();
@@ -107,7 +105,7 @@ public sealed class AshitaUpdater(string stateDir)
                     File.Move(target, backup, overwrite: true);
                 }
                 done.Add((target, backup, was));
-                MakeFolders(Path.GetDirectoryName(target)!, made);
+                AshitaFiles.MakeFolders(Path.GetDirectoryName(target)!, made);
                 BeforeMove?.Invoke(target);
                 File.Move(staged, target);
             }
@@ -116,10 +114,10 @@ public sealed class AshitaUpdater(string stateDir)
         {
             if (!Restore(done, made)) return AshitaApply.Unfinished;
             DropStaged();
-            TryDelete(BackupDir);
+            AshitaFiles.TryDeleteDir(BackupDir);
             return AshitaApply.Failed;
         }
-        TryDelete(BackupDir);
+        AshitaFiles.TryDeleteDir(BackupDir);
         DropStaged();
         return AshitaApply.Applied;
     }
@@ -156,10 +154,10 @@ public sealed class AshitaUpdater(string stateDir)
             }
         }
         DropStaged();
-        TryDelete(BackupDir);
+        AshitaFiles.TryDeleteDir(BackupDir);
     }
 
-    public void DropStaged() => TryDelete(StagedDir);
+    public void DropStaged() => AshitaFiles.TryDeleteDir(StagedDir);
 
     public (string? ETag, AshitaTree? Tree) LoadCache()
     {
@@ -196,36 +194,6 @@ public sealed class AshitaUpdater(string stateDir)
         return failure;
     }
 
-    private static void MakeFolders(string dir, List<string> made)
-    {
-        for (var d = dir; !Directory.Exists(d); d = Path.GetDirectoryName(d)!) made.Add(d);
-        Directory.CreateDirectory(dir);
-    }
-
-    // a loaded dll can still be renamed, so asking to write to it is the only way to find out the game has it
-    private static bool InUse(string target)
-    {
-        if (!File.Exists(target)) return false;
-        FileAttributes? readOnly = null;
-        try
-        {
-            var attrs = File.GetAttributes(target);
-            if (attrs.HasFlag(FileAttributes.ReadOnly))
-            {
-                File.SetAttributes(target, attrs & ~FileAttributes.ReadOnly);
-                readOnly = attrs;
-            }
-            using var _ = new FileStream(target, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
-            return false;
-        }
-        catch (IOException e) when ((e.HResult & 0xFFFF) is SharingViolation or LockViolation or MappedFile) { return true; }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
-        finally
-        {
-            if (readOnly is { } was) TrySetAttributes(target, was);
-        }
-    }
-
     private bool Restore(List<(string Target, string? Backup, FileAttributes Was)> done, List<string> made)
     {
         const int tries = 8;
@@ -240,7 +208,7 @@ public sealed class AshitaUpdater(string stateDir)
                     else if (File.Exists(backup))
                     {
                         File.Move(backup, target, overwrite: true);
-                        TrySetAttributes(target, was);
+                        AshitaFiles.TrySetAttributes(target, was);
                     }
                     break;
                 }
@@ -255,23 +223,7 @@ public sealed class AshitaUpdater(string stateDir)
                 }
             }
         }
-        foreach (var dir in made.OrderByDescending(d => d.Length))
-        {
-            try { if (Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        }
+        AshitaFiles.RemoveMadeFolders(made);
         return all;
-    }
-
-    private static void TrySetAttributes(string path, FileAttributes attrs)
-    {
-        try { File.SetAttributes(path, attrs); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-    }
-
-    private static void TryDelete(string dir)
-    {
-        try { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 }

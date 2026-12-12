@@ -150,6 +150,7 @@ public partial class App : Application
 
     private void StartAshitaUpdates(SettingsService settings)
     {
+        _ = Task.Run(() => AshitaAddonUpdater.Default()?.Recover());
         if (AshitaUpdater.Default() is not { } updater) return;
         var updates = AshitaUpdates = new AshitaUpdateService(settings, WpfDialogs.Default,
             () => Dispatcher.Invoke(() => _main is { } vm && (vm.IsLaunching || vm.Multi.Running)), OtherCopiesRunning,
