@@ -21,12 +21,16 @@ static int dr_ready(void)
 
 static int dr_error(const BYTE *box, char out[16])
 {
-    static const int codes[] = { 3115, 3331, 2001, 3001, 4001, 4002, 4003 };
+    static const int codes[] = { 3115, 3331, 2001, 3001, 4001, 4002, 4003, 3109 };
+    static const int pol[] = { 2059, 24, 35, 128, 207, 250, 251, 252, 512, 515, 1024, 1025, 1055, 2063, 4534 };
     int code = fx_error_code(box, "FFXI-"), i;
     for (i = 0; i < (int)(sizeof codes / sizeof codes[0]); i++)
         if (code == codes[i]) return wsprintfA(out, "FFXI-%d", code);
     /* a whole connection going shows PlayOnline's error, and the game's own never comes */
-    return fx_error_code(box, "POL-") == 2059 ? wsprintfA(out, "POL-2059") : 0;
+    code = fx_error_code(box, "POL-");
+    for (i = 0; i < (int)(sizeof pol / sizeof pol[0]); i++)
+        if (code == pol[i]) return wsprintfA(out, "POL-%04d", code);
+    return 0;
 }
 
 static void dr_copy_unpadded(char *out, const char *from)

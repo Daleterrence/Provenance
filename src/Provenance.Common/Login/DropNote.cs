@@ -6,7 +6,11 @@ namespace Provenance.Common.Login;
 public sealed record DropNote(string Error, string? Character, string? World)
 {
     public static readonly IReadOnlyList<string> Errors =
-        ["FFXI-3115", "FFXI-3331", "FFXI-2001", "FFXI-3001", "FFXI-4001", "FFXI-4002", "FFXI-4003", "POL-2059"];
+    [
+        "FFXI-3115", "FFXI-3331", "FFXI-2001", "FFXI-3001", "FFXI-4001", "FFXI-4002", "FFXI-4003", "FFXI-3109",
+        "POL-2059", "POL-0024", "POL-0035", "POL-0128", "POL-0207", "POL-0250", "POL-0251", "POL-0252", "POL-0512", "POL-0515",
+        "POL-1024", "POL-1025", "POL-1055", "POL-2063", "POL-4534",
+    ];
 
     private const int MaxBytes = 256;
 

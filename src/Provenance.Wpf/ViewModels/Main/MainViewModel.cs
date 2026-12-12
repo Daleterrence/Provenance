@@ -756,7 +756,7 @@ public partial class MainViewModel : ObservableObject
         _pol.SkipMovie = true;
         while (true)
         {
-            var wait = Restart.Delay(_restartFailures > 0 ? _restartFailures : restart.QuickDrops, restart.Error);
+            var wait = Restart.Delay(_restartFailures > 0 ? _restartFailures : restart.QuickDrops);
             if (wait > TimeSpan.Zero)
             {
                 RestartDone();
