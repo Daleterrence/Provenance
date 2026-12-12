@@ -1,4 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Provenance.Common.Game.Ashita;
 using Provenance.Common.Game.ThirdParty;
 
 namespace Provenance.Wpf.ViewModels.Settings;
@@ -13,6 +15,7 @@ public sealed partial class AddonRow : ObservableObject
         _owner = owner;
         Kind = d.Kind;
         Key = d.Listing.Key;
+        UpdateCommand = new AsyncRelayCommand(() => _owner.UpdateAsync(this), () => CanUpdate);
         Update(d);
     }
 
@@ -34,11 +37,36 @@ public sealed partial class AddonRow : ObservableObject
     [ObservableProperty] private string? _team;
     [ObservableProperty] private string? _location;
     [ObservableProperty] private AddonDocs? _docs;
+    [ObservableProperty] private string? _updateText;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanUpdate))] private bool _updateAvailable;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanUpdate))] private bool _updating;
     private string? _author;
 
     public bool SwitchEnabled => CanChange && !Installing && !_owner.Busy;
+    public bool CanUpdate => UpdateAvailable && !Updating && !_owner.Busy && !_owner.UpdatingAny && !_owner.CheckingAny;
+    public IAsyncRelayCommand UpdateCommand { get; }
+    internal AddonMatch? AddonMatch { get; private set; }
+    internal PluginMatch? PluginMatch { get; private set; }
 
-    internal void OwnerBusyChanged() => OnPropertyChanged(nameof(SwitchEnabled));
+    internal void OwnerBusyChanged()
+    {
+        OnPropertyChanged(nameof(SwitchEnabled));
+        OnPropertyChanged(nameof(CanUpdate));
+    }
+
+    protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.PropertyName == nameof(CanUpdate)) UpdateCommand?.NotifyCanExecuteChanged();
+    }
+
+    internal void Matched(UpdateState state, AddonMatch? addon, PluginMatch? plugin)
+    {
+        (AddonMatch, PluginMatch) = (addon, plugin);
+        UpdateText = AshitaAddonText.State(state);
+        UpdateAvailable = state == UpdateState.UpdateAvailable;
+    }
+
     public bool Greyed => Incompatible || ReplacedByAutoLogin;
     internal bool FromInitCommand { get; private set; }
 

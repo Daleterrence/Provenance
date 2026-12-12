@@ -128,6 +128,11 @@
                                 Style="{StaticResource PolButton}" Command="{Binding RefreshCommand}"
                                 ToolTip="Read your addons and plugins again" AutomationProperties.Name="Refresh" />
                     </Grid>
+                    <Grid ColumnDefinitions="*,Auto" Margin="0,10,0,0" Visibility="{Binding IsAshita, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Text="{Binding IndexAge}" Style="{StaticResource Help}" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" />
+                        <Button Grid.Column="1" Margin="10,0,0,0" Padding="14,0" FontSize="12" VerticalAlignment="Center" Content="{Binding UpdatesText}"
+                                Style="{StaticResource PolButton}" Command="{Binding UpdatesCommand}" AutomationProperties.Name="{Binding UpdatesName}" />
+                    </Grid>
                 </StackPanel>
             </StackPanel>
         </DataTemplate>
@@ -186,6 +191,20 @@
                                     </ItemsPanelTemplate>
                                 </ItemsControl.ItemsPanel>
                             </ItemsControl>
+                            <Border CornerRadius="4" Padding="6,1" Margin="0,1,6,1" VerticalAlignment="Center"
+                                    Visibility="{Binding UpdateText, Converter={StaticResource NullToVisibilityConverter}}">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Background" Value="{DynamicResource Badge.Neutral}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding UpdateAvailable}" Value="True">
+                                                <Setter Property="Background" Value="{DynamicResource Primary.Muted}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <TextBlock Text="{Binding UpdateText}" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource Text.1}" />
+                            </Border>
                         </WrapPanel>
                         <TextBlock Text="{Binding Description}" Style="{StaticResource Help}" Margin="0,3,0,0"
                                    Visibility="{Binding Description, Converter={StaticResource NullToVisibilityConverter}}" />
@@ -214,6 +233,20 @@
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding Installing}" Value="True">
                                         <Setter Property="Content" Value="INSTALLING..." />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                    <Button Grid.Column="3" Margin="16,0,0,0" Height="30" Padding="12,0" FontSize="12" VerticalAlignment="Center"
+                            Command="{Binding UpdateCommand}" AutomationProperties.Name="{Binding Name, StringFormat=Update {0}}"
+                            Visibility="{Binding UpdateAvailable, Converter={StaticResource BoolToVis}}">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource PolButton}">
+                                <Setter Property="Content" Value="UPDATE" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Updating}" Value="True">
+                                        <Setter Property="Content" Value="UPDATING..." />
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>

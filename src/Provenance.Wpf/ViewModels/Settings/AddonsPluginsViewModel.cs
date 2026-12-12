@@ -35,8 +35,10 @@ public partial class AddonsPluginsViewModel : ObservableObject
     private AddonsTarget? _shown;
     private AddonsScan? _scan;
     private AddonsPage? _page;
-    private int _refreshes, _tab;
+    private int _refreshes, _tab, _checks;
     private bool _visible, _useGlobal;
+    private AddonLookup? _lookup;
+    private double _core;
 
     public AddonsPluginsViewModel(ISettingsService settings, Func<AddonsTarget> target, WindowerInstaller? install = null)
     {
@@ -117,7 +119,36 @@ public partial class AddonsPluginsViewModel : ObservableObject
     partial void OnBusyChanged(bool value)
     {
         foreach (var r in Addons.Concat(Plugins).Concat(PolPlugins)) r.OwnerBusyChanged();
+        UpdateAllCommand.NotifyCanExecuteChanged();
     }
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(UpdatesText), nameof(UpdatesName), nameof(UpdatesCommand)), NotifyCanExecuteChangedFor(nameof(UpdateAllCommand))] private int _updateCount;
+    [ObservableProperty] private string? _indexAge;
+    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(UpdateAllCommand), nameof(CheckForUpdatesCommand))] private bool _updatingAny;
+    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(UpdateAllCommand))] private bool _checkingAny;
+    private int _checksRunning, _matches;
+    private bool _unfinished;
+
+    public string UpdatesName => UpdateCount > 0 ? AshitaAddonText.UpdateAll : AshitaAddonText.CheckForUpdates;
+    public string UpdatesText => UpdateCount > 0 ? $"{UpdatesName.ToUpperInvariant()} ({UpdateCount})" : UpdatesName.ToUpperInvariant();
+    public IAsyncRelayCommand UpdatesCommand => UpdateCount > 0 ? UpdateAllCommand : CheckForUpdatesCommand;
+
+    partial void OnUpdatingAnyChanged(bool value)
+    {
+        foreach (var r in Addons.Concat(Plugins)) r.OwnerBusyChanged();
+    }
+
+    partial void OnCheckingAnyChanged(bool value)
+    {
+        foreach (var r in Addons.Concat(Plugins)) r.OwnerBusyChanged();
+    }
+
+    internal Task Checking { get; private set; } = Task.CompletedTask;
+
+    internal Func<CancellationToken, Task<IndexLoad>> LoadIndexForTest { get; set; } = ct =>
+        AddonIndexSource.Default() is { } source ? source.LoadAsync(ct) : Task.FromResult(new IndexLoad(null, null, false, AshitaFailure.Broken, null));
+
+    internal AshitaAddonUpdater? UpdaterForTest { get; set; }
 
     partial void OnCanChangeUseGlobalChanged(bool value) => OnPropertyChanged(nameof(UseGlobalEnabled));
 
@@ -131,16 +162,22 @@ public partial class AddonsPluginsViewModel : ObservableObject
     public void VisibleChanged(bool visible)
     {
         _visible = visible;
-        if (visible) Refreshing = RefreshAsync();
+        if (visible) Checking = CheckAfterAsync(Refreshing = RefreshAsync());
     }
 
     internal void TargetChanged()
     {
-        if (_visible) Refreshing = RefreshAsync();
+        if (_visible) Checking = CheckAfterAsync(Refreshing = RefreshAsync());
+    }
+
+    private async Task CheckAfterAsync(Task refreshing)
+    {
+        await refreshing;
+        if (IsAshita && !UpdatingAny) await CheckAsync();
     }
 
     [RelayCommand]
-    private Task Refresh() => Refreshing = RefreshAsync();
+    private Task Refresh() => Checking = CheckAfterAsync(Refreshing = RefreshAsync());
 
     internal async Task RefreshAsync()
     {
@@ -151,6 +188,9 @@ public partial class AddonsPluginsViewModel : ObservableObject
             _shown = null;
             _scan = null;
             _page = null;
+            _lookup = null;
+            UpdateCount = 0;
+            IndexAge = null;
             Status.Clear();
             Problem = null;
             IsWindower = IsAshita = false;
@@ -183,6 +223,7 @@ public partial class AddonsPluginsViewModel : ObservableObject
         if (mine != _refreshes) return;
         (_shown, _scan) = (target, scan);
         await ReloadAsync(mine);
+        await MatchAsync();
     }
 
     private async Task ReloadAsync(int mine)
@@ -412,6 +453,195 @@ public partial class AddonsPluginsViewModel : ObservableObject
             Status.Fail($"Windows couldn't open {row.Name}'s documentation.");
         }
     }
+
+    private bool CanCheck() => !UpdatingAny;
+
+    [RelayCommand(CanExecute = nameof(CanCheck))]
+    private Task CheckForUpdates() => Checking = CheckAsync();
+
+    private async Task CheckAsync()
+    {
+        if (!IsAshita || _shown is not { } target) return;
+        _checksRunning++;
+        CheckingAny = true;
+        try { await CheckHeldAsync(target); }
+        finally { CheckingAny = --_checksRunning > 0; }
+    }
+
+    private async Task CheckHeldAsync(AddonsTarget target)
+    {
+        if (_unfinished && Updater() is { } updater)
+        {
+            _unfinished = !await Task.Run(updater.Recover);
+            if (!_unfinished)
+            {
+                await (Refreshing = RefreshAsync());
+                if (_shown != target) return;
+            }
+        }
+        int mine = ++_checks;
+        IndexLoad load;
+        try { load = await LoadIndexForTest(CancellationToken.None); }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Could not load the Ashita addon index");
+            load = new IndexLoad(null, null, false, AshitaFailure.Broken, null);
+        }
+        if (mine != _checks || _shown != target) return;
+        if (load.Index is not { } index)
+        {
+            Log.Warning("Ashita addon check: no index ({Failure})", load.Failure);
+            Status.Fail(load.Failure == AshitaFailure.NoConnection ? AshitaAddonText.CheckNoConnection : AshitaAddonText.CheckFailed);
+            return;
+        }
+        var lookup = await Task.Run(() => new AddonLookup(index));
+        if (mine != _checks || _shown != target) return;
+        _lookup = lookup;
+        IndexAge = load.FromCache && load.Fetched is { } fetched ? AshitaAddonText.IndexAge(fetched, DateTimeOffset.Now) : null;
+        if (Status.Text is AshitaAddonText.CheckNoConnection or AshitaAddonText.CheckFailed) Status.Clear();
+        if (await MatchAsync() is { } seen)
+            Log.Information(AshitaAddonText.CheckLog, seen.Count(m => m.Known), seen.Count(m => m.State == UpdateState.UpdateAvailable),
+                            seen.Count(m => m.State == UpdateState.ChangedHere), seen.Count(m => !m.Known));
+    }
+
+    private sealed record RowMatch(UpdateState State, AddonMatch? Addon, PluginMatch? Plugin)
+    {
+        public bool Known => Addon?.Repo is not null || Plugin?.Repo is not null || State is UpdateState.ChangedHere or UpdateState.GitCopy;
+    }
+
+    private async Task<List<RowMatch>?> MatchAsync()
+    {
+        if (_lookup is not { } lookup || !IsAshita || UpdatingAny || _shown is not { Folder: { } dir } target) return null;
+        int mine = ++_matches;
+        var rows = Addons.Concat(Plugins).Where(r => r.Location is not null).ToList();
+        var wanted = rows.Select(r => (r.Kind, Path: r.Location!)).ToList();
+        var (core, found) = await Task.Run(() =>
+        {
+            double core = AshitaPlugins.CoreInterfaceVersion(dir);
+            if (Directory.Exists(Path.Combine(dir, ".git"))) return (core, wanted.Select(_ => new RowMatch(UpdateState.GitCopy, null, null)).ToList());
+            return (core, wanted.Select(w => Match(lookup, w.Kind, w.Path, core)).ToList());
+        });
+        if (mine != _matches || UpdatingAny || _shown != target || !ReferenceEquals(lookup, _lookup)) return null;
+        _core = core;
+        for (int i = 0; i < rows.Count; i++) rows[i].Matched(found[i].State, found[i].Addon, found[i].Plugin);
+        UpdateCount = Addons.Concat(Plugins).Count(r => r.UpdateAvailable);
+        return found;
+    }
+
+    private static RowMatch Match(AddonLookup lookup, AddonKind kind, string path, double core)
+    {
+        try
+        {
+            if (kind == AddonKind.Addon)
+            {
+                var addon = lookup.Addon(path);
+                return new RowMatch(addon.State, addon, null);
+            }
+            var plugin = lookup.Plugin(path, core);
+            return new RowMatch(plugin.State, null, plugin);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Warning(ex, "Could not check {Path} for updates", path);
+            return new RowMatch(UpdateState.None, null, null);
+        }
+    }
+
+    internal async Task UpdateAsync(AddonRow row)
+    {
+        if (!row.CanUpdate || _shown is not { Platform: ThirdPartyHook.Ashita } target) return;
+        UpdatingAny = true;
+        row.Updating = true;
+        Status.Clear();
+        AddonUpdateResult result;
+        try { result = await UpdateOneAsync(row); }
+        finally
+        {
+            row.Updating = false;
+            UpdatingAny = false;
+        }
+        if (_shown == target)
+        {
+            if (result.Applied == AddonApply.Updated)
+                Status.Show(row.Kind == AddonKind.Addon ? AshitaAddonText.Reload(row.Key) : AshitaAddonText.For(row.Name, result.Applied, result.Failure, result.RetryAt));
+            else Status.Fail(AshitaAddonText.For(row.Name, result.Applied, result.Failure, result.RetryAt));
+        }
+        await AfterUpdateAsync(target);
+    }
+
+    private async Task AfterUpdateAsync(AddonsTarget target)
+    {
+        if (_shown == target) await (Refreshing = RefreshAsync());
+        else if (_visible) await (Checking = CheckAfterAsync(Refreshing));
+    }
+
+    private bool CanUpdateAll() => UpdateCount > 0 && !UpdatingAny && !CheckingAny && !Busy;
+
+    [RelayCommand(CanExecute = nameof(CanUpdateAll))]
+    private async Task UpdateAll()
+    {
+        if (UpdatingAny || Busy || _shown is not { Platform: ThirdPartyHook.Ashita } target) return;
+        var rows = Addons.Concat(Plugins).Where(r => r.UpdateAvailable).ToList();
+        if (rows.Count == 0) return;
+        UpdatingAny = true;
+        Status.Clear();
+        List<string> addons = [], plugins = [], waiting = [], failed = [];
+        try
+        {
+            foreach (var row in rows)
+            {
+                row.Updating = true;
+                AddonUpdateResult result;
+                try { result = await UpdateOneAsync(row); }
+                finally { row.Updating = false; }
+                if (result.Applied == AddonApply.Updated) (row.Kind == AddonKind.Addon ? addons : plugins).Add(row.Kind == AddonKind.Addon ? row.Key : row.Name);
+                else if (result.Applied == AddonApply.InUse && row.Kind == AddonKind.Plugin) waiting.Add(row.Name);
+                else
+                {
+                    failed.Add(AshitaAddonText.For(row.Name, result.Applied, result.Failure, result.RetryAt));
+                    if (result.Failure is AshitaFailure.RateLimited or AshitaFailure.NoConnection or AshitaFailure.GitHubDown) break;
+                }
+            }
+        }
+        finally { UpdatingAny = false; }
+        List<string> lines = [];
+        if (addons.Count + plugins.Count > 0) lines.Add(AshitaAddonText.Updated(addons, plugins));
+        lines.AddRange(failed.Distinct());
+        if (waiting.Count > 0) lines.Add(AshitaAddonText.PluginsWait(waiting));
+        if (_shown == target) Status.Set(string.Join(" ", lines), failed.Count + waiting.Count > 0);
+        await AfterUpdateAsync(target);
+    }
+
+    private async Task<AddonUpdateResult> UpdateOneAsync(AddonRow row)
+    {
+        var kind = row.Kind == AddonKind.Addon ? "addon" : "plugin";
+        AddonUpdateResult result;
+        try
+        {
+            var updater = Updater() ?? throw new InvalidOperationException("no user data folder");
+            var (path, addon, plugin, core) = (row.Location!, row.AddonMatch, row.PluginMatch, _core);
+            result = await Task.Run(() => row.Kind == AddonKind.Addon
+                ? updater.AddonAsync(path, addon!, CancellationToken.None)
+                : updater.PluginAsync(path, plugin!, core, CancellationToken.None));
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Could not update {Name}", row.Key);
+            result = new AddonUpdateResult(AddonApply.Failed, AshitaFailure.Broken, null);
+        }
+        if (result.Applied == AddonApply.Updated)
+        {
+            var (from, to) = row.Kind == AddonKind.Addon
+                ? (row.AddonMatch?.Have?.Commit[..7], row.AddonMatch?.Newest?.Commit[..7])
+                : (row.PluginMatch?.Have?.Source, row.PluginMatch?.Newest?.Source);
+            Log.Information(AshitaAddonText.UpdatedLog, kind, row.Key, from, to);
+        }
+        else Log.Warning(AshitaAddonText.FailedLog, kind, row.Key, result.Failure == AshitaFailure.None ? result.Applied : result.Failure);
+        if (result.Applied == AddonApply.Unfinished) _unfinished = true;
+        return result;
+    }
+
+    private AshitaAddonUpdater? Updater() => UpdaterForTest ?? AshitaAddonUpdater.Default();
 
     private static Task<WindowerInstallResult> InstallFromWindower(string dir, string branch, AddonKind kind, string name)
     {
