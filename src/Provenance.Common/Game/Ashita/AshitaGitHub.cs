@@ -121,7 +121,7 @@ public sealed class AshitaGitHub : IDisposable
         catch (IOException) { return (AshitaFailure.GitHubDown, null, null, null); }
     }
 
-    private static DateTimeOffset? RateLimit(HttpResponseMessage resp)
+    internal static DateTimeOffset? RateLimit(HttpResponseMessage resp)
     {
         bool limited = (int)resp.StatusCode == 429
                        || resp.StatusCode == HttpStatusCode.Forbidden && (Header(resp, "x-ratelimit-remaining") == "0" || resp.Headers.RetryAfter is not null);
@@ -133,7 +133,7 @@ public sealed class AshitaGitHub : IDisposable
     private static string? Header(HttpResponseMessage resp, string name) =>
         resp.Headers.TryGetValues(name, out var v) ? v.FirstOrDefault() : null;
 
-    private static bool Unreachable(HttpRequestException e) =>
+    internal static bool Unreachable(HttpRequestException e) =>
         e.HttpRequestError is HttpRequestError.NameResolutionError or HttpRequestError.ConnectionError || e.InnerException is SocketException;
 
     private async Task<byte[]?> ReadCapped(HttpContent content, CancellationTokenSource limit)
