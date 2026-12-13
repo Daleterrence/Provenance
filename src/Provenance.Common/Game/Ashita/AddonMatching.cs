@@ -75,11 +75,15 @@ public sealed class AddonLookup
         var none = new PluginMatch(UpdateState.None, null, null, null, null);
         if (GitBlob.OfFile(dllPath) is not { } sha || !_bySha.TryGetValue(sha, out var found)) return none;
         if (Owner(found.Select(f => f.Repo).Distinct().ToList()) is not { } owner) return none;
-        var (_, plugin, have) = found.First(f => ReferenceEquals(f.Repo, owner));
+        // the same DLL can be in two releases, or up under another plugin's name by mistake
+        var (_, plugin, have) = found.Where(f => ReferenceEquals(f.Repo, owner))
+            .OrderByDescending(f => f.Plugin.FileName.Equals(Path.GetFileName(dllPath), StringComparison.OrdinalIgnoreCase))
+            .ThenByDescending(f => f.Build.Published).First();
 
-        var newer = plugin.Builds.Where(b => b.Published > have.Published).ToList();
+        bool Loads(PluginBuild b) => b.Interface is { } i && Math.Abs(i - coreInterface) < 0.001;
+        var newer = plugin.Builds.Where(b => b.Published > have.Published || (b.Published == have.Published && Loads(b) && !Loads(have))).ToList();
         if (newer.Count == 0) return none with { Repo = owner, Plugin = plugin, Have = have };
-        var fits = newer.Where(b => b.Interface is { } i && Math.Abs(i - coreInterface) < 0.001).ToList();
+        var fits = newer.Where(Loads).ToList();
         if (fits.Count == 0) return new(UpdateState.NoBuildForAshita, owner, plugin, have, null);
 
         var latest = fits.Max(b => b.Published);
