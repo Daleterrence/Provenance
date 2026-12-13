@@ -31,55 +31,55 @@ Everything here describes `v1.0.0-pb.2.5`, and every link points at that release
 
 ## The whole thing at a glance
 
-This is the order things happen in when you save an account and press Play. The sections below go through each step, with the code.
+This is the order things happen in when you save an account and press **Log in**. The sections below go through each step, with the code. Windower and Ashita start `pol.exe` a little differently, and that's covered in section 2.
 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User
+    actor You
     participant App as Provenance.exe
     participant CM as Credential Manager
+    participant OTP as Password manager
     participant Mirror as Patch servers
-    participant OTP as 1Password / Bitwarden / KeePassXC
     participant Watcher as Provenance Watcher
     participant Pol as pol.exe + pol_hook.dll
     participant Core as polcore.dll
     participant SE as Square Enix
 
-    Note over User,CM: Saving an account
-    User->>App: enter PlayOnline and Square Enix details
-    App->>CM: save PVW2 blobs (DPAPI + cred.key entropy)
+    Note over You,CM: Saving an account
+    You->>App: PlayOnline and Square Enix details
+    App->>CM: save them, encrypted
 
-    Note over User,Mirror: Pressing Play
-    User->>App: Play
-    App->>CM: read and decrypt entries
-    App->>Mirror: check viewer is up to date, check pol.exe / polcore.dll builds
-    opt one-time password configured
-        App->>OTP: fetch six-digit code
-        OTP-->>App: code
-        App->>CM: one-shot OTP entry
+    Note over You,Pol: Pressing Log in
+    You->>App: Log in
+    App->>CM: read and decrypt the entries
+    opt one-time password from a password manager
+        App->>OTP: ask for the code
+        OTP-->>App: answer with the code in it
     end
-    opt entries differ from saved ones
-        App->>CM: one-shot POL / SEA entries
+    App->>Mirror: is the viewer up to date?
+    App->>App: check the hook knows pol.exe and polcore.dll
+    opt one-time password, or details that aren't saved
+        App->>CM: one-shot entries, encrypted
     end
-    App->>Watcher: start (env holds entry names only)
+    App->>Watcher: start, with the names of the entries only
     Watcher->>Pol: start suspended, load pol_hook.dll, resume
 
     Note over Pol,SE: Inside pol.exe
-    Pol->>Pol: hook replaces the viewer menu and login screen
-    opt login is on its way
-        Pol->>SE: early read-only connect to ci000.pol.com:51240
-        SE-->>Pol: login server line
+    Pol->>Pol: hook takes the place of the viewer's login screen
+    Pol->>CM: read and decrypt the entries
+    Pol->>CM: delete the one-shot ones
+    opt pol.exe started early, with a login on its way
+        Pol->>SE: connect to ci000.pol.com, send nothing
+        SE-->>Pol: which login server to use
     end
-    Pol->>CM: read entries, check PVW2, decrypt
-    CM-->>Pol: IDs and passwords
-    Pol->>Core: set encoded password, host, ID, SE account and OTP
-    Pol->>Core: start login, tick POLCON_STEP / IDLE
-    Core->>SE: authenticate
+    Pol->>Core: set your details with polcore's own functions
+    Pol->>Core: start the login
+    Core->>SE: log in
     SE-->>Core: accepted
-    Pol-->>App: log lines and login progress
-    App->>CM: delete one-shot entries
-    App-->>User: character list, then game starts
+    Pol-->>App: logged in
+    App->>CM: delete any one-shot entries left over
+    App-->>You: logged in, ready to play
 ```
 
 ## 1. Saving your details
