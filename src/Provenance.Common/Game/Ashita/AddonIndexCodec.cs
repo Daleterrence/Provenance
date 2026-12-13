@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Globalization;
 using System.IO.Compression;
 using System.Security.Cryptography;
@@ -11,15 +12,20 @@ namespace Provenance.Common.Game.Ashita;
 public static partial class AddonIndexCodec
 {
     private const int Format = 1;
-    private const int MaxJson = 64 << 20;
-    internal const int MaxEntries = 4_000_000;
+    internal const int MaxJson = 64 << 20;
     private static readonly byte[] Marker = "PXA1"u8.ToArray();
 
-    public static byte[] Write(AddonIndex index) => Write(index, MaxEntries);
+    public static byte[] Write(AddonIndex index) => Write(index, MaxJson);
 
-    internal static byte[] Write(AddonIndex index, int maxEntries)
+    internal static byte[] Write(AddonIndex index, int maxJson)
     {
-        Validate(index, maxEntries);
+        Validate(index);
+        foreach (var a in index.Repos.SelectMany(r => r.Addons))
+            foreach (var v in a.Versions)
+            {
+                foreach (var (path, sha) in v.Files) Require(File(path, sha), $"{path} {sha} isn't a safe path and fingerprint");
+                Require(new HashSet<string>(v.Files.Keys, StringComparer.OrdinalIgnoreCase).Count == v.Files.Count, $"{a.Name} has paths that only differ in case");
+            }
         using var ms = new MemoryStream();
         using (var w = new Utf8JsonWriter(ms))
         {
@@ -31,12 +37,11 @@ public static partial class AddonIndexCodec
             w.WriteEndArray();
             w.WriteEndObject();
         }
+        Require(ms.Length <= maxJson, $"it unpacks to {ms.Length} bytes, over the {maxJson} the app reads");
         return Pack(ms.ToArray());
     }
 
-    public static AddonIndex? TryRead(ReadOnlySpan<byte> payload) => TryRead(payload, MaxEntries);
-
-    internal static AddonIndex? TryRead(ReadOnlySpan<byte> payload, int maxEntries)
+    public static AddonIndex? TryRead(ReadOnlySpan<byte> payload)
     {
         try
         {
@@ -44,9 +49,8 @@ public static partial class AddonIndexCodec
             using var doc = JsonDocument.Parse(json);
             var root = doc.RootElement;
             if (root.GetProperty("format").GetInt32() != Format) return null;
-            var left = new[] { maxEntries };
-            var index = new AddonIndex(Date(root.GetProperty("built")), [.. root.GetProperty("repos").EnumerateArray().Select(r => ReadRepo(r, left))]);
-            Validate(index, maxEntries);
+            var index = new AddonIndex(Date(root.GetProperty("built")), [.. root.GetProperty("repos").EnumerateArray().Select(ReadRepo)]);
+            Validate(index);
             return index;
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException or FormatException
@@ -151,26 +155,33 @@ public static partial class AddonIndexCodec
         w.WriteEndObject();
     }
 
-    private static IndexedRepo ReadRepo(JsonElement r, int[] left)
+    private static IndexedRepo ReadRepo(JsonElement r)
     {
-        var addons = r.TryGetProperty("a", out var a) ? a.EnumerateArray().Select(x => ReadAddon(x, left)).ToList() : [];
+        var addons = r.TryGetProperty("a", out var a) ? a.EnumerateArray().Select(ReadAddon).ToList() : [];
         var plugins = r.TryGetProperty("p", out var p) ? p.EnumerateArray().Select(ReadPlugin).ToList() : [];
         return new IndexedRepo(Text(r, "o"), Text(r, "n"), r.TryGetProperty("f", out var f) ? f.GetString() : null, addons, plugins);
     }
 
-    private static IndexedAddon ReadAddon(JsonElement a, int[] left)
+    private static IndexedAddon ReadAddon(JsonElement a)
     {
         var versions = new List<AddonVersion>();
-        var files = new Dictionary<string, string>(StringComparer.Ordinal);
+        // immutable so versions share what didn't change, XIUI alone has 120 of them with thousands of icons in each
+        var files = ImmutableDictionary.Create<string, string>(StringComparer.Ordinal);
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var v in a.GetProperty("v").EnumerateArray())
         {
             if (v.GetArrayLength() is not (2 or 3)) throw new FormatException("a version is a commit, its changes and what went");
-            files = new Dictionary<string, string>(files, StringComparer.Ordinal);
-            foreach (var changed in v[1].EnumerateObject()) files[changed.Name] = changed.Value.GetString() ?? throw new FormatException("no fingerprint");
+            var now = files.ToBuilder();
             if (v.GetArrayLength() == 3)
                 foreach (var gone in v[2].EnumerateArray())
-                    if (!files.Remove(gone.GetString() ?? "")) throw new FormatException("a file went that wasn't there");
-            if ((left[0] -= files.Count) < 0) throw new FormatException("too many files");
+                    if (!now.Remove(gone.GetString() ?? "") || !names.Remove(gone.GetString()!)) throw new FormatException("a file went that wasn't there");
+            foreach (var changed in v[1].EnumerateObject())
+            {
+                Require(File(changed.Name, changed.Value.GetString()), $"{changed.Name} isn't a safe path with a fingerprint");
+                Require(now.ContainsKey(changed.Name) || names.Add(changed.Name), $"{changed.Name} only differs in case from another");
+                now[changed.Name] = changed.Value.GetString()!;
+            }
+            files = now.ToImmutable();
             versions.Add(new AddonVersion(v[0].GetString() ?? "", files));
         }
         return new IndexedAddon(Text(a, "d", allowEmpty: true), Text(a, "n"), versions);
@@ -187,7 +198,7 @@ public static partial class AddonIndexCodec
     private static DateTimeOffset Date(JsonElement e) =>
         DateTimeOffset.Parse(e.GetString() ?? "", CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
 
-    private static void Validate(AddonIndex index, int maxEntries)
+    private static void Validate(AddonIndex index)
     {
         foreach (var r in index.Repos)
         {
@@ -202,8 +213,6 @@ public static partial class AddonIndexCodec
                 {
                     Require(Hex40().IsMatch(v.Commit), $"{v.Commit} isn't a commit");
                     Require(v.Files.Count > 0, $"{a.Name} has a version with no files");
-                    foreach (var (path, sha) in v.Files) Require(SafePath(path) && Hex40().IsMatch(sha), $"{path} {sha} isn't a safe path and fingerprint");
-                    Require(new HashSet<string>(v.Files.Keys, StringComparer.OrdinalIgnoreCase).Count == v.Files.Count, $"{a.Name} has paths that only differ in case");
                 }
             }
             foreach (var p in r.Plugins)
@@ -219,14 +228,14 @@ public static partial class AddonIndexCodec
                 }
             }
         }
-        var files = index.Repos.Sum(r => r.Addons.Sum(a => a.Versions.Sum(v => (long)v.Files.Count)));
-        Require(files <= maxEntries, $"the versions add up to {files} files, over the {maxEntries} the app reads");
     }
 
     private static void Require(bool ok, string why)
     {
         if (!ok) throw new ArgumentException(why);
     }
+
+    private static bool File(string path, string? sha) => SafePath(path) && sha is not null && Hex40().IsMatch(sha);
 
     private static bool Label(string s) => s.Length is > 0 and <= 255 && !s.Any(char.IsControl);
 
