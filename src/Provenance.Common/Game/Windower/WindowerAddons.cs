@@ -68,11 +68,14 @@ public static partial class WindowerAddons
         string? name = null, author = null, version = null;
         try
         {
+            var tables = Tables(lua);
+            Dictionary<string, string>? locals = null;
             foreach (Match m in Field().Matches(lua))
             {
-                if (Commented(lua, m.Index)) continue;
+                if (Commented(lua, m.Index) || !tables.Contains(m.Groups["t"].Value)) continue;
                 var key = m.Groups["k"].Value;
                 var value = m.Groups["v"].Value;
+                if (char.IsAsciiLetter(value[0]) || value[0] == '_') value = (locals ??= Locals(lua)).GetValueOrDefault(value, "");
                 switch (key)
                 {
                     case "name": name ??= Text(value); break;
@@ -83,6 +86,21 @@ public static partial class WindowerAddons
         }
         catch (RegexMatchTimeoutException) { }
         return new Header(AddonListing.Clean(name), AddonListing.Clean(author), AddonListing.Clean(version));
+    }
+
+    // addons made for both Windower and Ashita grab _addon into a local first
+    private static HashSet<string> Tables(string lua)
+    {
+        var tables = new HashSet<string>(StringComparer.Ordinal) { "_addon" };
+        foreach (Match m in Alias().Matches(lua)) tables.Add(m.Groups["id"].Value);
+        return tables;
+    }
+
+    private static Dictionary<string, string> Locals(string lua)
+    {
+        var locals = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (Match m in LocalValue().Matches(lua)) locals.TryAdd(m.Groups["id"].Value, m.Groups["v"].Value);
+        return locals;
     }
 
     private static bool Commented(string lua, int at)
@@ -98,8 +116,14 @@ public static partial class WindowerAddons
             : Regex.Replace(m.Groups["s"].Value, @"\\(.)", e => e.Groups[1].Value switch { "n" => "\n", "t" => "\t", var c => c }, RegexOptions.None, TimeSpan.FromMilliseconds(RegexMs));
 
     // every value has a length cap, so a file full of unclosed quotes or [[ can't make this quadratic
-    [GeneratedRegex(@"(?<![\w.])_addon\s*\.\s*(?<k>name|author|version)\s*=\s*(?<v>'(?:\\.|[^'\\\r\n]){0,256}'|""(?:\\.|[^""\\\r\n]){0,256}""|\[(=*)\[[^\r\n]{0,256}?\]\1\]|[0-9][0-9.]{0,31})", RegexOptions.None, RegexMs)]
+    [GeneratedRegex(@"(?<![\w.])(?<t>[A-Za-z_][A-Za-z0-9_]{0,63})\s*\.\s*(?<k>name|author|version)\s*=\s*(?<v>'(?:\\.|[^'\\\r\n]){0,256}'|""(?:\\.|[^""\\\r\n]){0,256}""|\[(=*)\[[^\r\n]{0,256}?\]\1\]|[0-9][0-9.]{0,31}|[A-Za-z_][A-Za-z0-9_]{0,63}(?=[ \t]*(?:;|--|\r|\n|$)))", RegexOptions.None, RegexMs)]
     private static partial Regex Field();
+
+    [GeneratedRegex(@"^[ \t]*local[ \t]+(?<id>[A-Za-z_][A-Za-z0-9_]{0,63})[ \t]*=[ \t]*(?:rawget[ \t]*\([ \t]*_G[ \t]*,[ \t]*(['""])_addon\1[ \t]*\)|_G[ \t]*(?:\.[ \t]*_addon|\[[ \t]*(['""])_addon\2[ \t]*\])|_addon)(?=[ \t]*(?:;|--|\r|$))", RegexOptions.Multiline, RegexMs)]
+    private static partial Regex Alias();
+
+    [GeneratedRegex(@"^[ \t]*local[ \t]+(?<id>[A-Za-z_][A-Za-z0-9_]{0,63})[ \t]*=[ \t]*(?<v>'(?:\\.|[^'\\\r\n]){0,256}'|""(?:\\.|[^""\\\r\n]){0,256}""|\[(=*)\[[^\r\n]{0,256}?\]\1\]|[0-9][0-9.]{0,31})", RegexOptions.Multiline, RegexMs)]
+    private static partial Regex LocalValue();
 
     [GeneratedRegex(@"'(?<s>(?:\\.|[^'\\\r\n]){0,256})'|""(?<s>(?:\\.|[^""\\\r\n]){0,256})""|\[(?<eq>=*)\[(?<long>[^\r\n]{0,256}?)\]\k<eq>\]", RegexOptions.None, RegexMs)]
     private static partial Regex StringLiteral();
